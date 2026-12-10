@@ -1,0 +1,99 @@
+name: Release
+
+# Pushing a tag such as v1.0.0 builds the Windows .exe and the macOS .app
+# (universal: Apple silicon and Intel) and attaches them to a GitHub release.
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  windows:
+    name: Windows x64
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test
+      - run: cargo build --release
+      - name: Name the files
+        shell: bash
+        run: |
+          mkdir -p dist
+          cp target/release/ClaudeSwitcher.exe "dist/ClaudeSwitcher-${GITHUB_REF_NAME}-windows-x64.exe"
+          ./target/release/ClaudeSwitcher.exe --version
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: dist/*
+
+  macos:
+    name: macOS universal
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin, x86_64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test
+      - name: Build for Apple silicon and Intel
+        run: |
+          cargo build --release --target aarch64-apple-darwin
+          cargo build --release --target x86_64-apple-darwin
+          mkdir -p target/universal
+          lipo -create \
+            target/aarch64-apple-darwin/release/ClaudeSwitcher \
+            target/x86_64-apple-darwin/release/ClaudeSwitcher \
+            -output target/universal/ClaudeSwitcher
+          lipo -info target/universal/ClaudeSwitcher
+          target/universal/ClaudeSwitcher --version
+      - name: Bundle, zip and disk image
+        run: |
+          scripts/package-macos.sh target/universal/ClaudeSwitcher dist
+          cd dist
+          ditto -c -k --keepParent ClaudeSwitcher.app "ClaudeSwitcher-${GITHUB_REF_NAME}-macos-universal.zip"
+          mkdir dmg && cp -R ClaudeSwitcher.app dmg/ && ln -s /Applications dmg/Applications
+          hdiutil create -volname ClaudeSwitcher -srcfolder dmg -ov -format UDZO "ClaudeSwitcher-${GITHUB_REF_NAME}-macos-universal.dmg"
+          rm -rf dmg ClaudeSwitcher.app
+          ls -la
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos
+          path: dist/*
+
+  release:
+    name: Publish
+    needs: [windows, macos]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Checksums
+        run: cd dist && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+          generate_release_notes: true
+          body: |
+            ## Downloads
+
+            | System | File |
+            | --- | --- |
+            | Windows 10 / 11 (64-bit) | `ClaudeSwitcher-${{ github.ref_name }}-windows-x64.exe` — no installer, just run it |
+            | macOS 11+ (Apple silicon and Intel) | `ClaudeSwitcher-${{ github.ref_name }}-macos-universal.dmg` (or the `.zip`) |
+
+            **Windows:** SmartScreen may warn because the file is not signed with a paid certificate. Choose *More info → Run anyway*.
+
+            **macOS:** the app is not notarised. The first time, right-click **ClaudeSwitcher.app → Open → Open**, or run `xattr -dr com.apple.quarantine /Applications/ClaudeSwitcher.app`.
+
+            `SHA256SUMS.txt` lists the checksum of every file.

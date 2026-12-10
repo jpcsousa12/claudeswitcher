@@ -1,0 +1,37 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  check:
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: Clippy (warnings are errors)
+        run: cargo clippy --all-targets -- -D warnings
+      - name: Tests
+        run: cargo test
+      - name: Release build
+        run: cargo build --release
+      - name: The programme answers
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = "Windows" ]; then ./target/release/ClaudeSwitcher.exe --version; else ./target/release/ClaudeSwitcher --version; fi
+      - name: macOS bundle builds
+        if: runner.os == 'macOS'
+        run: scripts/package-macos.sh target/release/ClaudeSwitcher dist

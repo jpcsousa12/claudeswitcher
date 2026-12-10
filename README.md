@@ -1,0 +1,154 @@
+<p align="center">
+  <img src="assets/logo.svg" alt="ClaudeSwitcher logo" width="140">
+</p>
+
+<h1 align="center">Welcome to ClaudeSwitcher 👋</h1>
+
+<p align="center">
+  <img alt="Version" src="https://img.shields.io/badge/version-1.0.0-blue.svg?cacheSeconds=2592000" />
+  <img alt="Platform" src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS-0078D6" />
+  <img alt="Rust" src="https://img.shields.io/badge/made%20with-Rust-B7410E?logo=rust&logoColor=white" />
+  <img alt="egui" src="https://img.shields.io/badge/UI-egui-orange" />
+  <a href="https://github.com/jpcsousa12/claudeswitcher/actions/workflows/ci.yml">
+    <img alt="CI" src="https://github.com/jpcsousa12/claudeswitcher/actions/workflows/ci.yml/badge.svg" />
+  </a>
+  <a href="LICENSE">
+    <img alt="License: PolyForm Noncommercial" src="https://img.shields.io/badge/license-PolyForm%20Noncommercial%201.0.0-yellow.svg" />
+  </a>
+  <a href="https://github.com/jpcsousa12">
+    <img alt="GitHub: jpcsousa12" src="https://img.shields.io/badge/GitHub-jpcsousa12-181717?logo=github" />
+  </a>
+</p>
+
+> Run several Claude Desktop accounts side by side, on Windows and macOS.
+> `ClaudeSwitcher` gives every profile its own data folder, so each one keeps its own sign-in, chats and settings — open as many as you like, at the same time.
+
+## ✨ Demo
+
+<p align="center">
+  <img src="docs/screenshot.png" alt="ClaudeSwitcher main window" width="579">
+</p>
+
+## 🚀 Features
+
+- 👥 **Unlimited profiles** — each one is a separate Claude Desktop with its own account and data folder.
+- 🪟 **Run them all at once** — no cap on how many are open together.
+- 👀 **Honest status** — *Running*, *Hidden, still running* (Claude only hides when you close its window; Windows) or *Stopped*.
+- 🔝 **Bring to front / Show window** — raises the window, or brings back one that was closed to the tray or menu bar.
+- ⏹️ **Real stop** — ends Claude and all its helper processes, no console flashing.
+- ⌨️ **Global hotkeys** — one key combination per profile opens it, or raises it, from any app.
+- 🔌 **MCP servers per profile** — edit the `mcpServers` block and it is written into that profile's `claude_desktop_config.json`.
+- 🎨 **Colours and marks** — pick a colour and an icon per profile.
+- 💾 **Automatic backup** — copies each profile's Claude Code conversations, Cowork sessions and settings every 24 hours, without ever copying sign-in secrets. "Back up now" at any time.
+- 🚦 **Launch at startup / Restart on crash** per profile, and **Start with Windows / Open at login** for the app itself.
+- 📤 **Export / import** profiles as text, and **diagnostics** you can copy into a bug report.
+- 🔎 **Finds Claude by itself** — the Microsoft Store build or a classic install on Windows, `Claude.app` on macOS — and tells you plainly when an install is broken.
+
+## 📦 Install
+
+### Download
+
+Grab the file for your system from the [Releases](https://github.com/jpcsousa12/claudeswitcher/releases) page.
+
+| System | File | Notes |
+| --- | --- | --- |
+| Windows 10 / 11 (64-bit) | `ClaudeSwitcher-…-windows-x64.exe` | No installer: put it anywhere and run it. SmartScreen may warn because the file is not signed with a paid certificate; choose *More info → Run anyway*. |
+| macOS 11+ (Apple silicon and Intel) | `ClaudeSwitcher-…-macos-universal.dmg` | Drag `ClaudeSwitcher.app` to Applications. The app is not notarised, so the first time **right-click → Open → Open**, or run `xattr -dr com.apple.quarantine /Applications/ClaudeSwitcher.app`. |
+
+Every release ships a `SHA256SUMS.txt`.
+
+### Build from source
+
+You need [Rust](https://rustup.rs/) (stable).
+
+```sh
+git clone https://github.com/jpcsousa12/claudeswitcher.git
+cd claudeswitcher
+cargo build --release
+```
+
+The program is then at `target/release/ClaudeSwitcher.exe` (Windows) or `target/release/ClaudeSwitcher` (macOS). To get a proper `.app` bundle on macOS:
+
+```sh
+scripts/package-macos.sh target/release/ClaudeSwitcher dist
+open dist/ClaudeSwitcher.app
+```
+
+## 🛠️ Usage
+
+1. Install [Claude Desktop](https://claude.ai/download) if you haven't already.
+2. Open **ClaudeSwitcher** — it detects Claude on its own (status bar: *Claude detected*).
+3. Click **+ Add a profile**, give it a name, a colour and a mark.
+4. Press **Open an instance** on any profile and sign in with the account you want for it.
+5. Use **…** on a card for everything else: rename, hotkey, MCP servers, launch at startup, data folder, terminal, delete.
+
+### Where things live
+
+| | Windows | macOS |
+| --- | --- | --- |
+| Profiles and settings | `%LOCALAPPDATA%\ClaudeDeskManagerFree\profiles.json` | `~/Library/Application Support/ClaudeDeskManagerFree/profiles.json` |
+| A profile's Claude data | `%APPDATA%\ClaudeProfile-<id>` | `~/Library/Application Support/ClaudeProfile-<id>` |
+| Backups (default) | `Documents\Claude backup` | `~/Documents/Claude backup` |
+
+### Global hotkeys
+
+Set one per profile from the **…** menu, for example `Ctrl+Alt+1` on Windows or `Cmd+Alt+1` on macOS. Pressing it opens the profile, or brings its window back when it is already running. Modifiers: Ctrl, Alt (Option), Shift, Win / Cmd. Keys: A–Z, 0–9, F1–F12. If another program already holds the combination, the app says so.
+
+### Claude Code with a profile
+
+**… → Open terminal here** opens a terminal in the profile's data folder with `CLAUDE_CONFIG_DIR` set to it, so `claude` uses that account.
+
+### Taking a picture of the window
+
+```sh
+ClaudeSwitcher --screenshot window.png
+```
+
+Opens the window in the background, draws it, saves a PNG and exits. `DESK_SHOT_OPEN=menu` opens the first profile's menu in the picture, `DESK_SHOT_OPEN=light` previews the light appearance.
+
+## 🧩 How it works
+
+Every profile starts Claude Desktop with its own `--user-data-dir`, which Electron uses to keep accounts fully apart. On Windows, the Microsoft Store build is started through its app alias (`claude-desktop.exe`), so the profile keeps its package identity and can be followed, raised and stopped. On macOS the program inside `Claude.app` is started directly for the same reason.
+
+The window follows your system's light or dark setting.
+
+## 🧪 Checks
+
+```sh
+cargo test                                              # unit tests
+cargo clippy --all-targets -- -D warnings               # lints
+cargo test --release real_launch -- --ignored --nocapture   # starts and stops the real Claude Desktop
+cargo test real_startup -- --ignored                    # registers and unregisters start-at-login
+```
+
+CI runs the first two on Windows and macOS for every push; a tag `v*` builds the release files.
+
+## 🤝 Contributing
+
+Issues and pull requests are welcome — see the [issues page](https://github.com/jpcsousa12/claudeswitcher/issues). Contributions are accepted under the same licence.
+
+## 👤 Author
+
+**João Sousa**
+
+- GitHub: [@jpcsousa12](https://github.com/jpcsousa12)
+
+## 📝 License
+
+Copyright © 2026 [João Sousa](https://github.com/jpcsousa12).
+
+This project is licensed under the **[PolyForm Noncommercial License 1.0.0](LICENSE)**:
+
+- ✅ Free for personal use, study, research, hobby projects and non-profit organisations.
+- ❌ **No commercial use** — selling it, or using it in or for a business, needs the author's written permission.
+- 📣 **Credit is mandatory** — anyone who shares a copy, changed or not, must pass on the licence and the `Required Notice:` lines that name the author.
+
+For a commercial licence, contact the author through GitHub.
+
+## 🙏 Credits
+
+Icons by [Phosphor Icons](https://phosphoricons.com) (MIT). See [CREDITS.md](CREDITS.md) for every library used.
+
+---
+
+<sub>ClaudeSwitcher is an independent project. It is not made, approved or sponsored by Anthropic. “Claude” is a trademark of Anthropic, PBC.</sub>
