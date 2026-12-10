@@ -57,7 +57,7 @@ jobs:
           target/universal/ClaudeSwitcher --version
       - name: Bundle, zip and disk image
         run: |
-          scripts/package-macos.sh target/universal/ClaudeSwitcher dist
+          bash scripts/package-macos.sh target/universal/ClaudeSwitcher dist
           cd dist
           ditto -c -k --keepParent ClaudeSwitcher.app "ClaudeSwitcher-${GITHUB_REF_NAME}-macos-universal.zip"
           mkdir dmg && cp -R ClaudeSwitcher.app dmg/ && ln -s /Applications dmg/Applications

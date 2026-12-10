@@ -34,4 +34,4 @@ jobs:
           if [ "$RUNNER_OS" = "Windows" ]; then ./target/release/ClaudeSwitcher.exe --version; else ./target/release/ClaudeSwitcher --version; fi
       - name: macOS bundle builds
         if: runner.os == 'macOS'
-        run: scripts/package-macos.sh target/release/ClaudeSwitcher dist
+        run: bash scripts/package-macos.sh target/release/ClaudeSwitcher dist
