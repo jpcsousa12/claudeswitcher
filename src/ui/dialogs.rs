@@ -513,18 +513,15 @@ impl App {
                         );
                         ui.add_space(10.0);
                         ui.label(
-                            egui::RichText::new("What changed from the paid original")
+                            egui::RichText::new("No limits")
                                 .size(13.0)
                                 .color(p.fg),
                         );
                         ui.add_space(4.0);
                         ui.label(
-                            egui::RichText::new(format!(
-                                "The original kept {} profile open at a time for free and closed the extra ones after {} minutes; {} profiles needed the $10 tier and unlimited needed $30. Here there is no cap, no countdown and no key, and automatic backup, which was part of the top tier, is included.",
-                                model::removed_limits::FREE_MAX_PARALLEL,
-                                model::removed_limits::GRACE_MINUTES,
-                                model::removed_limits::STANDARD_MAX_PARALLEL
-                            ))
+                            egui::RichText::new(
+                                "Open as many profiles at once as you like: there is no cap, no countdown and no key to enter. Each profile's data is backed up once a day. Free and open source under the EUPL-1.2.",
+                            )
                             .size(12.0)
                             .color(p.muted),
                         );

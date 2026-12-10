@@ -87,9 +87,7 @@ impl App {
             ui.add_space(8.0);
         }
 
-        // Order on the original's Profiles page (its compiled XAML names them
-        // in this sequence): the profile list, then OrphanSection, then
-        // AddBtn, then the footer bar.
+        // After the profile list: the unlinked folders, then "Add a profile".
         if !self.orphans.is_empty() {
             ui.add_space(6.0);
             ui.label(
@@ -141,7 +139,7 @@ impl App {
             ui.add_space(8.0);
         }
 
-        // "Add a profile" row (the original's AddBtn).
+        // "Add a profile" row.
         let (_, rect) = ui.allocate_space(Vec2::new(w, 38.0));
         let r = hit(ui, rect, "addrow");
         if r.hovered() {
@@ -164,8 +162,7 @@ impl App {
 
         ui.add_space(14.0);
 
-        // The original warns past a handful of parallel instances. It is a
-        // warning, never a block - kept exactly that way.
+        // Past a handful of parallel instances, a warning. Never a block.
         let open = self.launcher.active_count();
         if open > 4 {
             ui.add_space(10.0);

@@ -1,15 +1,9 @@
 //! The data the manager keeps: profiles and settings.
-//!
-//! Field-for-field this mirrors `MultiDeskClaude.Models.Profile` and
-//! `MultiDeskClaude.Services.SettingsService` (evidence ev_f1890948 and
-//! ev_1ff1c422) — minus everything to do with licence tiers, which this build
-//! does not have, and minus every option that this build cannot honour.
 
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
-/// Folder this build keeps its own files in. Deliberately *not* the original's
-/// folder, so the two never fight over the same files.
+/// Folder this app keeps its own files in.
 pub const APP_DIR: &str = "ClaudeDeskManagerFree";
 /// Prefix of a profile's Claude data folder (`Profile::FlatDirPrefix`).
 pub const DATA_DIR_PREFIX: &str = "ClaudeProfile-";
@@ -110,8 +104,8 @@ impl Profile {
 
 // ------------------------------------------------------------- validation
 
-/// `MultiDeskClaude.Helpers.ProfileNameValidator`: 2–30 characters, letters,
-/// digits, spaces and dashes only, no Windows-reserved name, no duplicate.
+/// A profile name: 2–30 characters, letters, digits, spaces and dashes only,
+/// no Windows-reserved name, no duplicate.
 #[derive(PartialEq, Eq, Clone, Copy, Debug)]
 pub enum NameCheck {
     Empty,
@@ -191,9 +185,6 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             start_with_system: false,
-            // In the original this needed the Pro licence
-            // (MainViewModel::get_IsPro, token 0x060004bc). Here it is on by
-            // default and costs nothing.
             backup_enabled: true,
             backup_destination: String::new(),
             backup_last_run: String::new(),
@@ -204,23 +195,10 @@ impl Default for Settings {
     }
 }
 
-/// `BackupInterval` = 24 hours, `MainViewModel::.cctor`, token 0x06000576.
+/// How often the automatic backup runs.
 pub const BACKUP_INTERVAL_HOURS: u64 = 24;
-/// Claude Code's own retention default, from the shipped backup copy.
+/// Claude Code's own retention default.
 pub const CLAUDE_CODE_RETENTION_DAYS: u32 = 30;
-
-/// What the original charged for. Kept here only so the numbers stay visible
-/// next to the thing that replaced them.
-pub mod removed_limits {
-    /// `LicenseService::get_MaxSimultaneousSessions`, token 0x06000a73.
-    pub const FREE_MAX_PARALLEL: i32 = 1;
-    pub const STANDARD_MAX_PARALLEL: i32 = 2;
-    pub const PRO_MAX_PARALLEL: i32 = i32::MAX;
-    /// `MainViewModel::CheckParallelLimit`, token 0x0600053d.
-    pub const GRACE_MINUTES: u32 = 15;
-    /// `MainViewModel::ArmLimitWarning`, token 0x06000573.
-    pub const WARNING_MINUTES: u32 = 5;
-}
 
 // ---------------------------------------------------------------- storage
 
@@ -307,8 +285,7 @@ pub fn save_store(store: &Store) {
 }
 
 /// Folders in the data place that look like profile data but have no profile
-/// pointing at them — the original calls these orphans and offers to adopt or
-/// delete them.
+/// pointing at them: orphans, which the app offers to adopt or delete.
 pub fn orphan_data_dirs(profiles: &[Profile]) -> Vec<PathBuf> {
     let known: Vec<PathBuf> = profiles.iter().map(|p| p.user_data_dir()).collect();
     let mut out = Vec::new();

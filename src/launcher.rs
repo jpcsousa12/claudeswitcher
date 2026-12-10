@@ -1,11 +1,9 @@
 //! Finding Claude Desktop and running one instance per profile.
 //!
-//! The original's `LaunchService` hands Claude Desktop `--user-data-dir="…"`
-//! and tries three routes in order — `CreateProcess`, `Shell`, `Aumid`
-//! (`MultiDeskClaude.Services.LaunchRoute`, evidence ev_f1890948). The same
-//! order is used here on Windows; on macOS the programme inside the bundle is
-//! started directly. The failure kinds are the original's `LaunchFailureKind`
-//! set.
+//! Each profile gets Claude Desktop started with `--user-data-dir="…"`. On
+//! Windows two routes are tried in order: starting the programme directly,
+//! then asking the shell to open it. On macOS the programme inside the bundle
+//! is started directly.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -70,9 +68,7 @@ pub struct LaunchFailure {
     pub detail: String,
 }
 
-/// Where Claude Desktop normally lives. The original resolves the path
-/// through its own locator service and remembers it; the same places are
-/// checked here, newest-looking first.
+/// Where Claude Desktop normally lives, checked newest-looking first.
 pub fn detect_claude() -> Option<PathBuf> {
     let candidates = candidate_paths();
     let present: Vec<PathBuf> = candidates.into_iter().filter(|p| p.is_file()).collect();
@@ -413,8 +409,7 @@ impl Launcher {
         self.running.get(profile_id).map(|i| i.route)
     }
 
-    /// `ActiveCount` — how many profiles are open right now. In the original
-    /// this number was compared with the licence cap; here it is only shown.
+    /// How many profiles are open right now. Only shown; nothing caps it.
     pub fn active_count(&self) -> usize {
         self.running.len()
     }
@@ -456,7 +451,7 @@ impl Launcher {
 
         let args: Vec<String> = vec![format!("--user-data-dir={}", data_dir.display())];
 
-        // Route 1: start the executable directly (the original's CreateProcess).
+        // Route 1: start the executable directly.
         // A windowed parent has no usable console handles of its own, so the
         // child is given empty ones rather than inheriting nothing useful.
         match Command::new(&exe)
@@ -482,7 +477,7 @@ impl Launcher {
                 Ok(LaunchRoute::CreateProcess)
             }
             Err(first) => {
-                // Route 2: ask the shell to open it (the original's Shell route).
+                // Route 2: ask the shell to open it.
                 #[cfg(windows)]
                 {
                     let joined = args.join(" ");
@@ -520,8 +515,8 @@ impl Launcher {
         }
     }
 
-    /// Stop one profile. The original's own help points out that Claude's X
-    /// button often only hides the window, so Stop really does end the process.
+    /// Stop one profile. Claude's own close button often only hides the
+    /// window, so Stop really does end the process.
     pub fn stop(&mut self, profile_id: &str) {
         if let Some(mut inst) = self.running.remove(profile_id) {
             // Claude runs a family of helper processes under the main one.

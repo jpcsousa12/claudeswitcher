@@ -1,9 +1,5 @@
-//! The Settings page.
-//!
-//! The order of the blocks follows the original's compiled `SettingsPage`
-//! XAML, keeping only the blocks this build honours: LicenseCard (replaced:
-//! there are no tiers to sell here), BackupHost, PathExpander, Startup,
-//! Transfer, Diag, Contact, LegalNote.
+//! The Settings page: backup, Claude Desktop location, startup, profiles
+//! file, diagnostics, contact.
 
 use eframe::egui::{self, Align2, CornerRadius, FontId, Pos2, Sense, Stroke, StrokeKind, Vec2};
 
@@ -33,7 +29,7 @@ impl App {
         let w = ui.available_width();
         let mut it = Intents::default();
 
-        // --- where the LicenseCard used to be ---------------------------
+        // --- what this app is -----------------------------------------------
         let (_, card) = ui.allocate_space(Vec2::new(w, 78.0));
         ui.painter()
             .rect_filled(card, CornerRadius::same(CARD_R), p.card);
@@ -46,7 +42,7 @@ impl App {
         ui.painter().text(
             Pos2::new(card.left() + 14.0, card.top() + 11.0),
             Align2::LEFT_TOP,
-            "All features unlocked",
+            "Free and open source",
             FontId::proportional(14.0),
             p.accent,
         );
@@ -60,7 +56,7 @@ impl App {
         ui.painter().text(
             Pos2::new(card.left() + 14.0, card.top() + 52.0),
             Align2::LEFT_TOP,
-            "Automatic backup is included too.",
+            "Licensed under the EUPL-1.2. Automatic backup included.",
             font(11.5),
             p.dim,
         );
@@ -69,7 +65,7 @@ impl App {
         let mut s = self.store.settings.clone();
         let mut changed = false;
 
-        // --- BackupHost ---------------------------------------------------
+        // --- Backup ---------------------------------------------------------
         section(ui, p, "Backup and export");
         changed |= ui
             .checkbox(
@@ -80,7 +76,7 @@ impl App {
         hint(
             ui,
             p,
-            "What is copied: Claude Code conversations and memory, Cowork sessions with the files you dropped in and the files they produced, and the profile's settings (MCP servers). Nothing in Claude is ever changed or deleted, and a copy is never deleted when Claude deletes the original. Nothing used to sign in is ever copied.",
+            "What is copied: Claude Code conversations and memory, Cowork sessions with the files you dropped in and the files they produced, and the profile's settings (MCP servers). Nothing in Claude is ever changed or deleted, and a copy is never deleted when Claude deletes the file it came from. Nothing used to sign in is ever copied.",
         );
         hint(
             ui,
@@ -141,7 +137,7 @@ impl App {
             );
         }
 
-        // --- PathExpander ----------------------------------------------------
+        // --- Claude Desktop location -------------------------------------------
         ui.add_space(12.0);
         section(ui, p, "Claude Desktop");
         let found = self
@@ -177,7 +173,7 @@ impl App {
         // No appearance switch here: the window follows the system's light or
         // dark setting. No usage-statistics switch either: nothing is sent.
 
-        // --- Transfer -----------------------------------------------------------
+        // --- Profiles file -------------------------------------------------------
         ui.add_space(12.0);
         section(ui, p, "Profiles file");
         ui.horizontal(|ui| {
@@ -194,7 +190,7 @@ impl App {
             "Saves your profiles as text, and loads them back from it. Data folders and sign-ins are not part of it.",
         );
 
-        // --- Diag ---------------------------------------------------------------
+        // --- Diagnostics ---------------------------------------------------------
         ui.add_space(12.0);
         section(ui, p, "Diagnostics");
         ui.horizontal(|ui| {
@@ -216,7 +212,7 @@ impl App {
         it.contact |= pill(ui, rc, "Report a problem", None, Some(p.border), p.fg, 12.5).clicked();
         hint(ui, p, "Opens the project's issues page on GitHub.");
 
-        // --- LegalNote ------------------------------------------------------------
+        // --- Legal note ----------------------------------------------------------
         ui.add_space(14.0);
         ui.label(
             egui::RichText::new(format!(

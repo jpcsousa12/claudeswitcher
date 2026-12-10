@@ -1,10 +1,4 @@
 //! Colours and shared drawing helpers.
-//!
-//! Every colour here was read out of the original program: the window palette
-//! comes from the stylesheet the original writes when it exports a session
-//! (evidence ev_c678e6e6), the profile presets come from
-//! `ProfileViewModel::.cctor` (token 0x0600066b) and the accent comes from the
-//! app's own icon plus the picture of the running window (ev_d96f9006).
 
 use eframe::egui::{self, Color32, Rect, Stroke, Vec2};
 
@@ -22,8 +16,8 @@ pub enum Mode {
     Light,
 }
 
-/// The full set of measured colours; a couple are kept for completeness
-/// even where no control uses them yet.
+/// The full set of colours; a couple are kept for completeness even where no
+/// control uses them yet.
 #[derive(Clone, Copy)]
 #[allow(dead_code)]
 pub struct Palette {
@@ -45,11 +39,8 @@ pub struct Palette {
     pub chrome: Color32,
 }
 
-/// Dark values measured off the picture of the running original
-/// (ev_d96f9006, 579×527): window `#202020`, card `#2B2B2B`, separator
-/// `#303030`, control border `#383838`, info strip `#1E1E1E`, accent
-/// `#FF8539`, label on the accent `#291609`, title `#E18363`, links
-/// `#FFB462`, body text `#FFFFFF`, secondary `#CACACA`.
+/// Dark appearance: window `#202020`, card `#2B2B2B`, separator `#303030`,
+/// control border `#383838`, info strip `#1E1E1E`, accent `#FF8539`.
 pub const DARK: Palette = Palette {
     bg: rgb(0x202020),
     fg: rgb(0xF2F2F2),
@@ -72,11 +63,8 @@ pub const DARK: Palette = Palette {
     chrome: rgb(0x202020),
 };
 
-/// Light values from the stylesheet the original writes when it exports a
-/// session (ev_c678e6e6: `--bg:#faf9f5; --card:#fff; --line:#e3e0d8;
-/// --fg:#1f1e1d; --muted:#6b6a68`). No light-mode picture of the window was
-/// captured, so these are the app's own light tokens rather than a measurement
-/// (open unknown unk_fe04e5a9660c3076).
+/// Light appearance: warm off-white window, white cards, the same accent
+/// darkened until it reads at 4.5:1 on white.
 pub const LIGHT: Palette = Palette {
     bg: rgb(0xFAF9F5),
     fg: rgb(0x1F1E1D),
@@ -115,8 +103,7 @@ pub fn palette(mode: Mode) -> Palette {
     }
 }
 
-/// `ColorPresets` from `ProfileViewModel::.cctor`, token 0x0600066b:
-/// six (foreground, background) pairs.
+/// The six profile colours, as (foreground, background) pairs.
 pub const COLOR_PRESETS: [(u32, u32); 6] = [
     (0x185FA5, 0xE6F1FB),
     (0x854F0B, 0xFAEEDA),
@@ -140,9 +127,8 @@ pub fn frame_tint(i: usize) -> Color32 {
     rgb(FRAME_TINTS[i % FRAME_TINTS.len()])
 }
 
-/// `IconPresets` from token 0x0600066b: eight labelled marks. The original
-/// uses Segoe Fluent glyphs, which may not be redistributed; the rebuild uses
-/// the matching icons from Phosphor (MIT licence, phosphoricons.com).
+/// The eight labelled profile marks, drawn with Phosphor icons (MIT licence,
+/// phosphoricons.com).
 pub const ICON_LABELS: [&str; 8] = [
     "Work", "Home", "Contact", "Star", "Globe", "Fun", "Lock", "Save",
 ];

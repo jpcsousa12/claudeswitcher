@@ -1,11 +1,11 @@
-//! The local backup the original keeps behind the Pro licence.
+//! The local backup of each profile's data.
 //!
-//! What it copies, in the original's own words: Claude Code conversations
-//! (including the Code tab), Cowork sessions with the files dropped in and the
-//! files they produced, and the settings (MCP servers). Nothing in Claude is
-//! ever changed or deleted, and a copy is never deleted when Claude deletes
-//! the original. Sign-in material (passwords, tokens, cookies) is never
-//! copied. Layout of the destination, one folder per profile:
+//! What it copies: Claude Code conversations (including the Code tab), Cowork
+//! sessions with the files dropped in and the files they produced, and the
+//! settings (MCP servers). Nothing in Claude is ever changed or deleted, and a
+//! copy is never deleted when Claude deletes the file it came from. Sign-in
+//! material (passwords, tokens, cookies) is never copied. Layout of the
+//! destination, one folder per profile:
 //!
 //! ```text
 //! <profile>/claude-code/   conversations (.jsonl), memory, settings
@@ -15,7 +15,7 @@
 //! <profile>/.versions/     older copies of a file that shrank
 //! ```
 //!
-//! Here it is a plain setting, on by default, with no tier attached.
+//! On by default; "Back up now" on the Settings page runs it at any time.
 
 use std::path::{Path, PathBuf};
 
@@ -138,8 +138,9 @@ fn count(dir: &Path) -> (u64, u64) {
     (files, bytes)
 }
 
-/// Copy everything worth keeping. A copy is kept even after Claude deletes its
-/// original, and a file that shrank is moved aside into `.versions` first.
+/// Copy everything worth keeping. A copy is kept even after Claude deletes
+/// the file it came from, and a file that shrank is moved aside into
+/// `.versions` first.
 pub fn run(profiles: &[Profile], destination: &Path) -> Vec<RunResult> {
     let mut out = Vec::new();
     for p in profiles {

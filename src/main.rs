@@ -1,11 +1,8 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-//! A manager for several Claude Desktop profiles.
-//!
-//! Rebuilt from `MultiDeskClaude.exe` / `MultiDeskClaude.dll` 2.4.49.0 with
-//! every paid limit taken out: no licence tiers, no cap on how many profiles
-//! can be open at once, no 15-minute countdown, no watchdog that closes the
-//! extra ones, and automatic backup on for everyone.
+//! A manager for several Claude Desktop profiles: each one is a separate
+//! Claude Desktop with its own data folder, and any number can be open at
+//! once.
 
 mod backup;
 mod hotkeys;
@@ -27,7 +24,6 @@ use model::{Profile, Store};
 pub const APP_TITLE: &str = "ClaudeSwitcher";
 pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 pub const REPO_URL: &str = "https://github.com/jpcsousa12/claudeswitcher";
-/// From the picture of the running original (579 × 527), evidence ev_d96f9006.
 pub const WINDOW_SIZE: [f32; 2] = [579.0, 527.0];
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -108,8 +104,7 @@ impl App {
     pub fn new(cc: &eframe::CreationContext<'_>, shot: Option<PathBuf>) -> Self {
         let mut store = model::load_store();
         if store.profiles.is_empty() {
-            // First run: the account already signed in to Claude on this PC is
-            // the default profile, exactly as the original describes it.
+            // First run: start with one profile to fill in.
             let mut p = Profile::new("Claude Personal", 0, 0);
             p.is_default_profile = true;
             store.profiles.push(p);
@@ -211,10 +206,6 @@ impl App {
         let Some(p) = self.profile(id).cloned() else {
             return;
         };
-        // No cap is checked here, on purpose: the original compared the number
-        // of open profiles with the licence tier at this very point
-        // (MainViewModel::CheckParallelLimit, token 0x0600053d).
-        //
         // The profile's MCP servers go into the file Claude reads at start,
         // so a change made here is live on the next launch.
         if let Err(e) = p.write_mcp_config() {
@@ -381,28 +372,13 @@ impl App {
             std::env::consts::OS,
             std::env::consts::ARCH
         ));
-        s.push_str("licence tiers: none — every feature is on for everyone\n");
-        s.push_str(&format!(
-            "max simultaneous profiles: unlimited (original Free {}, Standard {}, Pro {})\n",
-            model::removed_limits::FREE_MAX_PARALLEL,
-            model::removed_limits::STANDARD_MAX_PARALLEL,
-            model::removed_limits::PRO_MAX_PARALLEL
-        ));
-        s.push_str(&format!(
-            "parallel countdown: none (original {} min, warning {} min before)\n",
-            model::removed_limits::GRACE_MINUTES,
-            model::removed_limits::WARNING_MINUTES
-        ));
         s.push_str(&format!(
             "claude detected: {}\n",
             launcher::install_state(self.launcher.claude_path.as_deref())
         ));
         s.push_str(&format!("profiles file: {}\n", model::store_path().display()));
         s.push_str(&format!("profiles: {}\n", self.store.profiles.len()));
-        s.push_str(&format!(
-            "open now: {} / unlimited\n",
-            self.launcher.active_count()
-        ));
+        s.push_str(&format!("open now: {}\n", self.launcher.active_count()));
         for p in &self.store.profiles {
             s.push_str(&format!(
                 "  {} [{}]{} dir={}{}\n",

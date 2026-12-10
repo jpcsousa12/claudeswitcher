@@ -12,8 +12,7 @@ bundle icon).
 Phosphor Icons — https://phosphoricons.com — by Helena Zhang and Tobias Fried,
 released under the MIT licence. Packaged for egui by the `egui-phosphor` crate
 (MIT OR Apache-2.0). Used for every icon in the interface and for the eight
-profile marks (briefcase, house, person, star, globe, smiley, lock, floppy disk),
-in place of the original's Segoe Fluent glyphs, which may not be redistributed.
+profile marks (briefcase, house, person, star, globe, smiley, lock, floppy disk).
 
 ## Libraries
 
