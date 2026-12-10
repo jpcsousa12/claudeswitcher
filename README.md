@@ -13,7 +13,7 @@
     <img alt="CI" src="https://github.com/jpcsousa12/claudeswitcher/actions/workflows/ci.yml/badge.svg" />
   </a>
   <a href="LICENSE">
-    <img alt="License: PolyForm Noncommercial" src="https://img.shields.io/badge/license-PolyForm%20Noncommercial%201.0.0-yellow.svg" />
+    <img alt="License: EUPL 1.2" src="https://img.shields.io/badge/license-EUPL%201.2-blue.svg" />
   </a>
   <a href="https://github.com/jpcsousa12">
     <img alt="GitHub: jpcsousa12" src="https://img.shields.io/badge/GitHub-jpcsousa12-181717?logo=github" />
@@ -52,7 +52,7 @@ Grab the file for your system from the [Releases](https://github.com/jpcsousa12/
 
 | System | File | Notes |
 | --- | --- | --- |
-| Windows 10 / 11 (64-bit) | `ClaudeSwitcher-…-windows-x64.exe` | No installer: put it anywhere and run it. SmartScreen may warn because the file is not signed with a paid certificate; choose *More info → Run anyway*. |
+| Windows 10 / 11 (64-bit) | `ClaudeSwitcher-…-windows-x64.exe` | No installer: put it anywhere and run it. If SmartScreen warns, choose *More info → Run anyway*. |
 | macOS 11+ (Apple silicon and Intel) | `ClaudeSwitcher-…-macos-universal.dmg` | Drag `ClaudeSwitcher.app` to Applications. The app is not notarised, so the first time **right-click → Open → Open**, or run `xattr -dr com.apple.quarantine /Applications/ClaudeSwitcher.app`. |
 
 Every release ships a `SHA256SUMS.txt`.
@@ -123,6 +123,22 @@ cargo test real_startup -- --ignored                    # registers and unregist
 
 CI runs the first two on Windows and macOS for every push; a tag `v*` builds the release files.
 
+## 🔏 Code signing policy
+
+Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+
+- **Committers and reviewers:** [João Sousa (@jpcsousa12)](https://github.com/jpcsousa12). Every change that does not come from a committer is reviewed before it is merged.
+- **Approvers:** [João Sousa (@jpcsousa12)](https://github.com/jpcsousa12). Every signing request is approved by hand.
+- Releases are built by GitHub Actions from the tagged source in this repository (see `.github/workflows/release.yml`); the signing request is submitted from that build and nothing else.
+
+### Privacy policy
+
+This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it. ClaudeSwitcher itself makes no network connections. It starts Claude Desktop, a separate program by Anthropic that connects to Anthropic's services under [Anthropic's own privacy policy](https://www.anthropic.com/privacy). The only link the app opens on request is its GitHub issues page.
+
+### Uninstalling
+
+Delete the `.exe` (Windows) or drag `ClaudeSwitcher.app` to the Bin (macOS). If "Start with Windows" / "Open at login" was turned on, turn it off first on the Settings page, or remove the `ClaudeSwitcher` value under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` / the file `~/Library/LaunchAgents/com.jpcsousa12.claudeswitcher.plist`. Profiles and settings live in the folders listed under *Where things live*; the profiles' Claude data folders are yours to keep or delete.
+
 ## 🤝 Contributing
 
 Issues and pull requests are welcome — see the [issues page](https://github.com/jpcsousa12/claudeswitcher/issues). Contributions are accepted under the same licence.
@@ -137,13 +153,7 @@ Issues and pull requests are welcome — see the [issues page](https://github.co
 
 Copyright © 2026 [João Sousa](https://github.com/jpcsousa12).
 
-This project is licensed under the **[PolyForm Noncommercial License 1.0.0](LICENSE)**:
-
-- ✅ Free for personal use, study, research, hobby projects and non-profit organisations.
-- ❌ **No commercial use** — selling it, or using it in or for a business, needs the author's written permission.
-- 📣 **Credit is mandatory** — anyone who shares a copy, changed or not, must pass on the licence and the `Required Notice:` lines that name the author.
-
-For a commercial licence, contact the author through GitHub.
+Licensed under the **[European Union Public Licence v. 1.2](LICENSE)** (EUPL-1.2), an OSI-approved copyleft licence available in all EU languages. In short: you may use, copy, change and share this software, including commercially, as long as changed versions you distribute stay under the EUPL (or one of its compatible licences) and keep the copyright notices.
 
 ## 🙏 Credits
 

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SignPath artifact configuration for the Windows release.
+     The release workflow uploads the .exe as a GitHub artifact, which GitHub
+     wraps in a zip; SignPath unpacks it, signs the .exe and hands the zip back.
+     Paste this into the project's artifact configuration on app.signpath.io. -->
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <parameters>
+    <parameter name="version" default-value="1.0.0" />
+  </parameters>
+  <zip-file>
+    <pe-file path="ClaudeSwitcher-v${version}-windows-x64.exe"
+             product-name="ClaudeSwitcher"
+             product-version="${version}">
+      <authenticode-sign />
+    </pe-file>
+  </zip-file>
+</artifact-configuration>

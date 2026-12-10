@@ -17,7 +17,7 @@ fn embed_windows_resources() {
     }
     res.set("ProductName", "ClaudeSwitcher");
     res.set("FileDescription", "ClaudeSwitcher: several Claude Desktop profiles side by side");
-    res.set("LegalCopyright", "Copyright © 2026 João Sousa. PolyForm Noncommercial 1.0.0.");
+    res.set("LegalCopyright", "Copyright © 2026 João Sousa. Licensed under the EUPL-1.2.");
     if let Err(e) = res.compile() {
         println!("cargo:warning=could not embed the Windows icon: {e}");
     }

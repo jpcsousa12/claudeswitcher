@@ -55,7 +55,7 @@ cat > "$APP/Contents/Info.plist" <<EOF
   <key>NSHighResolutionCapable</key>
   <true/>
   <key>NSHumanReadableCopyright</key>
-  <string>Copyright © 2026 João Sousa. PolyForm Noncommercial 1.0.0.</string>
+  <string>Copyright © 2026 João Sousa. Licensed under the EUPL-1.2.</string>
 </dict>
 </plist>
 EOF

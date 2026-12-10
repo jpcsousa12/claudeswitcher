@@ -29,6 +29,40 @@ jobs:
           mkdir -p dist
           cp target/release/ClaudeSwitcher.exe "dist/ClaudeSwitcher-${GITHUB_REF_NAME}-windows-x64.exe"
           ./target/release/ClaudeSwitcher.exe --version
+      - name: Upload the unsigned .exe
+        id: unsigned
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-unsigned
+          path: dist/*.exe
+      # Code signing policy: free code signing provided by SignPath.io,
+      # certificate by SignPath Foundation. Runs once the repository has the
+      # SIGNPATH_* variables and the SIGNPATH_API_TOKEN secret; until then the
+      # unsigned .exe is released.
+      - name: Sign the .exe (SignPath)
+        id: signpath
+        if: vars.SIGNPATH_ORGANIZATION_ID != ''
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+          github-artifact-id: ${{ steps.unsigned.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: signed
+          parameters: |
+            version: "${{ github.ref_name }}"
+      - name: Use the signed .exe when there is one
+        shell: bash
+        run: |
+          if ls signed/*.exe >/dev/null 2>&1; then
+            cp signed/*.exe dist/
+            echo "signed build in dist/"
+          else
+            echo "unsigned build in dist/"
+          fi
+          ls -la dist
       - uses: actions/upload-artifact@v4
         with:
           name: windows
@@ -92,8 +126,12 @@ jobs:
             | Windows 10 / 11 (64-bit) | `ClaudeSwitcher-${{ github.ref_name }}-windows-x64.exe` — no installer, just run it |
             | macOS 11+ (Apple silicon and Intel) | `ClaudeSwitcher-${{ github.ref_name }}-macos-universal.dmg` (or the `.zip`) |
 
-            **Windows:** SmartScreen may warn because the file is not signed with a paid certificate. Choose *More info → Run anyway*.
+            **Windows:** if SmartScreen warns, choose *More info → Run anyway*.
 
             **macOS:** the app is not notarised. The first time, right-click **ClaudeSwitcher.app → Open → Open**, or run `xattr -dr com.apple.quarantine /Applications/ClaudeSwitcher.app`.
 
             `SHA256SUMS.txt` lists the checksum of every file.
+
+            ## Code signing policy
+
+            Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org). See the [Code signing policy](https://github.com/jpcsousa12/claudeswitcher#-code-signing-policy) in the README.
