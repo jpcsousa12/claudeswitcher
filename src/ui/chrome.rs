@@ -127,10 +127,41 @@ impl App {
                     self.dialog = Dialog::Help;
                 }
 
+                // The usage widget's switch, left of Help.
+                let gauge_rect = Rect::from_min_size(
+                    Pos2::new(help_rect.left() - 4.0 - 34.0, mid - 15.0),
+                    Vec2::new(34.0, 30.0),
+                );
+                let widget_on = self.store.settings.usage_widget;
+                let rg = name(hit(ui, gauge_rect, "gaugebtn"), "Usage widget");
+                if rg.hovered() || widget_on {
+                    ui.painter()
+                        .rect_filled(gauge_rect, CornerRadius::same(5), p.card);
+                }
+                if rg.hovered() {
+                    ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+                }
+                ui.painter().text(
+                    gauge_rect.center(),
+                    Align2::CENTER_CENTER,
+                    ph::GAUGE,
+                    font(15.0),
+                    if rg.hovered() || widget_on { p.fg } else { p.muted },
+                );
+                let rg = rg.on_hover_text(if widget_on {
+                    "Hide the usage widget"
+                } else {
+                    "Keep the usage bars on screen"
+                });
+                if rg.clicked() {
+                    self.store.settings.usage_widget = !widget_on;
+                    self.persist();
+                }
+
                 // Dragging the empty part of the bar moves the window.
                 let drag_rect = Rect::from_min_max(
                     Pos2::new(bar.left(), bar.top()),
-                    Pos2::new(help_rect.left() - 4.0, bar.bottom()),
+                    Pos2::new(gauge_rect.left() - 4.0, bar.bottom()),
                 );
                 let d = ui.interact(
                     drag_rect,

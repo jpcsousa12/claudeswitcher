@@ -4,6 +4,7 @@ mod chrome;
 mod dialogs;
 mod pages;
 mod settings;
+mod usage_view;
 mod widgets;
 
 use eframe::egui;
@@ -55,6 +56,7 @@ impl App {
             });
 
         self.modals(&ctx, &p);
+        self.usage_widget(&ctx, &p);
         self.toast_layer(&ctx, &p);
     }
 }

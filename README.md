@@ -37,6 +37,9 @@
 - 🔝 **Bring to front / Show window** — raises the window, or brings back one that was closed to the tray or menu bar.
 - ⏹️ **Real stop** — ends Claude and all its helper processes, no console flashing.
 - ⌨️ **Global hotkeys** — one key combination per profile opens it, or raises it, from any app.
+- 📊 **Plan usage per profile** — session (5 h), weekly and per-model limits such as Fable's, each with its reset time, in green, yellow and red.
+- 🔔 **Limit notifications** — a system notification when a limit passes claude.ai's warning mark, its critical mark, or runs out.
+- 🪟 **Usage widget** — a small see-through window, always on top, with every profile's bars.
 - 🔌 **MCP servers per profile** — edit the `mcpServers` block and it is written into that profile's `claude_desktop_config.json`.
 - 🎨 **Colours and marks** — pick a colour and an icon per profile.
 - 💾 **Automatic backup** — copies each profile's Claude Code conversations, Cowork sessions and settings every 24 hours, without ever copying sign-in secrets. "Back up now" at any time.
@@ -94,6 +97,12 @@ open dist/ClaudeSwitcher.app
 
 Set one per profile from the **…** menu, for example `Ctrl+Alt+1` on Windows or `Cmd+Alt+1` on macOS. Pressing it opens the profile, or brings its window back when it is already running. Modifiers: Ctrl, Alt (Option), Shift, Win / Cmd. Keys: A–Z, 0–9, F1–F12. If another program already holds the combination, the app says so.
 
+### Plan usage
+
+Every 5 minutes each signed-in profile asks claude.ai for the same numbers its **Settings › Usage** page shows: the 5-hour session, the week, any per-model weekly limit (Fable, for example) and the monthly extra usage when it is on. The bars sit under each profile, and the gauge button in the title bar opens a small always-on-top widget with all of them. Notifications follow claude.ai's own thresholds (75 % and 90 % today) and the moment a limit runs out. All three can be switched off under **Settings › Plan usage**.
+
+The request uses the profile's own claude.ai sign-in, read from its cookie store and decrypted for the current user only (Windows DPAPI, or the macOS Keychain, which asks once). The sign-in is kept in memory, never written anywhere. On Windows a running Claude keeps its cookie store closed, so a profile that was already open before ClaudeSwitcher started shows its usage once it is next opened from here. claude.ai does not document this request; if it changes, the bars simply disappear and everything else keeps working.
+
 ### Claude Code with a profile
 
 **… → Open terminal here** opens a terminal in the profile's data folder with `CLAUDE_CONFIG_DIR` set to it, so `claude` uses that account.
@@ -104,7 +113,7 @@ Set one per profile from the **…** menu, for example `Ctrl+Alt+1` on Windows o
 ClaudeSwitcher --screenshot window.png
 ```
 
-Opens the window in the background, draws it, saves a PNG and exits. `DESK_SHOT_OPEN=menu` opens the first profile's menu in the picture, `DESK_SHOT_OPEN=light` previews the light appearance.
+Opens the window in the background, draws it, saves a PNG and exits. `DESK_SHOT_OPEN=menu` opens the first profile's menu in the picture, `DESK_SHOT_OPEN=light` previews the light appearance, and `DESK_SHOT_OPEN=widget` pictures the usage widget. Pictures always show made-up usage, never your own.
 
 ## 🧩 How it works
 
@@ -119,6 +128,7 @@ cargo test                                              # unit tests
 cargo clippy --all-targets -- -D warnings               # lints
 cargo test --release real_launch -- --ignored --nocapture   # starts and stops the real Claude Desktop
 cargo test real_startup -- --ignored                    # registers and unregisters start-at-login
+cargo test real_usage -- --ignored --nocapture          # asks claude.ai for each profile's usage
 ```
 
 CI runs the first two on Windows and macOS for every push; a tag `v*` builds the release files.
@@ -133,7 +143,7 @@ Free code signing provided by [SignPath.io](https://about.signpath.io), certific
 
 ### Privacy policy
 
-This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it. ClaudeSwitcher itself makes no network connections. It starts Claude Desktop, a separate program by Anthropic that connects to Anthropic's services under [Anthropic's own privacy policy](https://www.anthropic.com/privacy). The only link the app opens on request is its GitHub issues page.
+This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it. The only connection ClaudeSwitcher makes itself is to claude.ai, every 5 minutes while plan usage is on, to read each profile's usage with that profile's own sign-in. Nothing about you, your computer or your use of the app is sent anywhere, and the setting can be switched off. It starts Claude Desktop, a separate program by Anthropic that connects to Anthropic's services under [Anthropic's own privacy policy](https://www.anthropic.com/privacy). The only link the app opens on request is its GitHub issues page.
 
 ### Uninstalling
 

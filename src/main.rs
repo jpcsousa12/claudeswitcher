@@ -11,7 +11,9 @@ mod model;
 mod startup;
 mod theme;
 mod ui;
+mod usage;
 
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::mpsc::Receiver;
 use std::time::Instant;
@@ -25,6 +27,8 @@ pub const APP_TITLE: &str = "ClaudeSwitcher";
 pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 pub const REPO_URL: &str = "https://github.com/jpcsousa12/claudeswitcher";
 pub const WINDOW_SIZE: [f32; 2] = [579.0, 527.0];
+/// The usage widget's window.
+pub const USAGE_WIDGET_ID: &str = "usage-widget";
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Tab {
@@ -98,6 +102,15 @@ pub struct App {
     pub logo: Option<egui::TextureHandle>,
     /// Light or dark, following the system.
     pub mode: theme::Mode,
+    /// The latest plan usage of each profile, by profile id.
+    pub usage: HashMap<String, usage::Reading>,
+    /// Sign-ins read while each profile was closed, kept in memory so the
+    /// usage can still be asked while Claude holds its cookie store shut.
+    pub sign_ins: HashMap<String, usage::SignIn>,
+    pub usage_rx: Option<Receiver<Vec<usage::Answer>>>,
+    pub usage_next: Instant,
+    /// The highest warning already sent for each profile and limit.
+    pub usage_alerted: HashMap<(String, String), u8>,
 }
 
 impl App {
@@ -146,6 +159,11 @@ impl App {
             last_reap: Instant::now(),
             orphans,
             backup_rx: None,
+            usage: HashMap::new(),
+            sign_ins: HashMap::new(),
+            usage_rx: None,
+            usage_next: Instant::now(),
+            usage_alerted: HashMap::new(),
             mode,
             logo: theme::logo_rgba(96).map(|rgba| {
                 cc.egui_ctx.load_texture(
@@ -157,6 +175,19 @@ impl App {
         };
         app.sync_hotkeys();
         app.persist();
+
+        // Screenshots show made-up usage, never the person's own.
+        if app.shot.is_some() {
+            let now = chrono::Local::now();
+            let ids: Vec<String> = app.store.profiles.iter().map(|p| p.id.clone()).collect();
+            for (i, id) in ids.into_iter().enumerate() {
+                let u = match i {
+                    0 => usage::demo(now, 42.0, 17.0, Some(7.0)),
+                    _ => usage::demo(now, 81.0, 93.0, None),
+                };
+                app.usage.insert(id, usage::Reading::Usage(u));
+            }
+        }
 
         // Taking a picture must not start anything.
         if app.shot.is_none() {
@@ -210,6 +241,13 @@ impl App {
         // so a change made here is live on the next launch.
         if let Err(e) = p.write_mcp_config() {
             self.note(format!("MCP servers for \"{}\" not written: {e}", p.name));
+        }
+        // Once Claude runs, Windows keeps its cookie store shut to other
+        // programs, so the sign-in for the usage bars is read now.
+        if self.store.settings.show_usage && !self.launcher.is_running(id) {
+            if let usage::Found::SignIn(s) = usage::sign_in(&p.user_data_dir()) {
+                self.sign_ins.insert(id.to_string(), s);
+            }
         }
         match self.launcher.launch(id, &p.user_data_dir()) {
             Ok(_) => self.note(format!("\"{}\" is starting.", p.name)),
@@ -360,6 +398,96 @@ impl App {
         }
     }
 
+    /// Collect the usage when it arrives, and ask again every few minutes.
+    fn tick_usage(&mut self) {
+        if let Some(rx) = self.usage_rx.as_ref() {
+            match rx.try_recv() {
+                Ok(answers) => {
+                    self.usage_rx = None;
+                    for (id, sign, reading) in answers {
+                        match sign {
+                            Some(s) => {
+                                self.sign_ins.insert(id.clone(), s);
+                            }
+                            None => {
+                                self.sign_ins.remove(&id);
+                            }
+                        }
+                        if let usage::Reading::Usage(u) = &reading {
+                            self.alert_usage(&id, u);
+                        }
+                        self.usage.insert(id, reading);
+                    }
+                }
+                Err(std::sync::mpsc::TryRecvError::Empty) => return,
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => self.usage_rx = None,
+            }
+        }
+        if !self.store.settings.show_usage || self.shot.is_some() {
+            return;
+        }
+        if Instant::now() < self.usage_next {
+            return;
+        }
+        self.usage_next = Instant::now() + usage::REFRESH;
+        let jobs = self
+            .store
+            .profiles
+            .iter()
+            .map(|p| (p.id.clone(), p.user_data_dir(), self.sign_ins.get(&p.id).cloned()))
+            .collect();
+        self.usage_rx = Some(usage::spawn(jobs));
+    }
+
+    /// Ask for the usage again on the next tick.
+    pub fn refresh_usage(&mut self) {
+        self.usage_next = Instant::now();
+    }
+
+    /// A notification each time a limit passes claude.ai's warning mark, its
+    /// critical mark, or runs out. A limit that starts again is quiet until
+    /// it climbs back.
+    fn alert_usage(&mut self, id: &str, u: &usage::Usage) {
+        let name = self.profile(id).map(|p| p.name.clone()).unwrap_or_default();
+        let now = chrono::Local::now();
+        for w in &u.windows {
+            let level = u.level(w.percent);
+            let sent = self
+                .usage_alerted
+                .entry((id.to_string(), w.key.clone()))
+                .or_insert(0);
+            if level <= *sent {
+                *sent = level;
+                continue;
+            }
+            *sent = level;
+            if !self.store.settings.usage_notify {
+                continue;
+            }
+            let reset = w.reset_text(now);
+            let when = if reset.is_empty() {
+                String::new()
+            } else {
+                format!(" It {reset}.")
+            };
+            let (title, body) = match level {
+                3 => (
+                    format!("{name}: {} limit reached", w.label),
+                    format!("Claude will wait until it starts again.{when}"),
+                ),
+                2 => (
+                    format!("{name}: {} at {:.0}%", w.label, w.percent),
+                    format!("Almost used up.{when}"),
+                ),
+                _ => (
+                    format!("{name}: {} at {:.0}%", w.label, w.percent),
+                    format!("Getting close to the limit.{when}"),
+                ),
+            };
+            usage::notify(title, body);
+        }
+    }
+
     pub fn refresh_scan(&mut self) {
         self.scan = backup::scan(&self.store.profiles);
     }
@@ -439,6 +567,29 @@ impl App {
                 }
             ));
         }
+        s.push_str(&format!(
+            "plan usage: {}, notifications {}, widget {}\n",
+            if self.store.settings.show_usage { "on" } else { "off" },
+            if self.store.settings.usage_notify { "on" } else { "off" },
+            if self.store.settings.usage_widget { "on" } else { "off" },
+        ));
+        for p in &self.store.profiles {
+            let state = match self.usage.get(&p.id) {
+                Some(usage::Reading::Usage(u)) => u
+                    .windows
+                    .iter()
+                    .map(|w| format!("{} {:.0}%", w.label, w.percent))
+                    .collect::<Vec<_>>()
+                    .join(", "),
+                Some(usage::Reading::SignedOut) => "not signed in".into(),
+                Some(usage::Reading::Locked) => {
+                    "waiting: Claude was already open when this app started".into()
+                }
+                Some(usage::Reading::Failed(e)) => format!("failed: {e}"),
+                None => "not asked yet".into(),
+            };
+            s.push_str(&format!("  {}: {state}\n", p.name));
+        }
         s.push_str(&format!("issues: {REPO_URL}/issues\n"));
         s
     }
@@ -475,7 +626,7 @@ impl eframe::App for App {
             r as f32 / 255.0,
             g as f32 / 255.0,
             b as f32 / 255.0,
-            1.0,
+            0.0,
         ]
     }
 
@@ -494,6 +645,7 @@ impl eframe::App for App {
         if self.last_reap.elapsed().as_millis() > 700 {
             self.last_reap = Instant::now();
             let gone = self.launcher.reap();
+            let gone_empty = gone.is_empty();
             for id in gone {
                 let name = self
                     .profile(&id)
@@ -518,13 +670,20 @@ impl eframe::App for App {
                     self.launch(&id);
                 }
             }
+            if !gone_empty {
+                // A closed profile's cookie store can be read again.
+                self.refresh_usage();
+            }
             self.tick_backup();
+            self.tick_usage();
         }
 
         self.draw(ui);
 
         // `--screenshot <file.png>`: draw about 120 frames, ask the backend for
         // the window's pixels, write the PNG and quit.
+        // `DESK_SHOT_OPEN=widget` pictures the usage widget instead.
+        let widget_shot = self.shot_wants("widget");
         if let Some(shot) = self.shot.as_mut() {
             ctx.request_repaint();
             shot.frames += 1;
@@ -532,10 +691,18 @@ impl eframe::App for App {
                 shot.asked = true;
                 let path = shot.path.clone();
                 let done = self.shot_done.clone();
-                ctx.request_screenshot(move |img| {
-                    save_png(&path, &img);
-                    done.store(true, std::sync::atomic::Ordering::SeqCst);
-                });
+                let target = if widget_shot {
+                    egui::ViewportId::from_hash_of(USAGE_WIDGET_ID)
+                } else {
+                    ctx.viewport_id()
+                };
+                ctx.send_viewport_cmd_to(
+                    target,
+                    egui::ViewportCommand::Screenshot(egui::ScreenshotCallback::new(move |img| {
+                        save_png(&path, &img);
+                        done.store(true, std::sync::atomic::Ordering::SeqCst);
+                    })),
+                );
             }
             if self.shot_done.load(std::sync::atomic::Ordering::SeqCst) {
                 ctx.send_viewport_cmd(egui::ViewportCommand::Close);

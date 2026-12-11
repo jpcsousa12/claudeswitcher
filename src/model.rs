@@ -179,6 +179,12 @@ pub struct Settings {
     pub backup_last_summary: String,
     pub backup_last_failed: bool,
     pub claude_path: String,
+    /// Show each profile's plan usage, asked of claude.ai.
+    pub show_usage: bool,
+    /// A system notification when a limit gets close or runs out.
+    pub usage_notify: bool,
+    /// A small window, always on top, with the usage bars.
+    pub usage_widget: bool,
 }
 
 impl Default for Settings {
@@ -191,6 +197,9 @@ impl Default for Settings {
             backup_last_summary: String::new(),
             backup_last_failed: false,
             claude_path: String::new(),
+            show_usage: true,
+            usage_notify: true,
+            usage_widget: false,
         }
     }
 }

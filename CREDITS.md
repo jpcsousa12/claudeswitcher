@@ -23,6 +23,12 @@ profile marks (briefcase, house, person, star, globe, smiley, lock, floppy disk)
 * global-hotkey (Tauri) — MIT OR Apache-2.0 (system-wide hotkeys)
 * windows-sys — MIT OR Apache-2.0 (Windows only)
 * winresource — MIT (Windows only, at build time: embeds the icon)
+* rusqlite — MIT, with SQLite (public domain) built in on Windows (reads each profile's cookie store)
+* ureq — MIT OR Apache-2.0 (asks claude.ai for plan usage)
+* chrono — MIT OR Apache-2.0 (reset times in local time)
+* RustCrypto aes-gcm, aes, cbc, pbkdf2, sha1 — MIT OR Apache-2.0 (Chromium cookie decryption)
+* base64 — MIT OR Apache-2.0 (Windows only)
+* notify-rust — MIT OR Apache-2.0 (Windows only: limit notifications)
 
 ## Not affiliated
 

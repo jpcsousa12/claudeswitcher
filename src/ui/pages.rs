@@ -182,15 +182,26 @@ impl App {
             return;
         };
         let w = ui.available_width();
-        let (_, rect) = ui.allocate_space(Vec2::new(w, 60.0));
+        let extra = self.usage_height(id);
+        let (_, rect) = ui.allocate_space(Vec2::new(w, 60.0 + extra));
         ui.painter()
             .rect_filled(rect, CornerRadius::same(CARD_R), p.card);
+        // The top 60 points hold what the card always had; the usage, when
+        // known, sits underneath.
+        let top = Rect::from_min_size(rect.min, Vec2::new(w, 60.0));
+        if extra > 0.0 {
+            let strip = Rect::from_min_max(
+                Pos2::new(rect.left() + 14.0, top.bottom() - 2.0),
+                Pos2::new(rect.right() - 14.0, rect.bottom() - 6.0),
+            );
+            self.usage_strip(ui, p, id, strip);
+        }
 
         let running = self.launcher.is_running(id);
         let state = self.launcher.state(id);
 
         let tile = Rect::from_min_size(
-            Pos2::new(rect.left() + 14.0, rect.center().y - 19.0),
+            Pos2::new(rect.left() + 14.0, top.center().y - 19.0),
             Vec2::splat(38.0),
         );
         ui.painter().rect_filled(
@@ -217,7 +228,7 @@ impl App {
             ui.painter()
                 .layout_no_wrap(prof.name.clone(), FontId::proportional(14.0), p.fg);
         let name_w = name_galley.size().x;
-        let name_pos = Pos2::new(name_x, rect.center().y - 17.0);
+        let name_pos = Pos2::new(name_x, top.center().y - 17.0);
         let name_mid_y = name_pos.y + name_galley.mesh_bounds.center().y;
         ui.painter().galley(name_pos, name_galley, p.fg);
 
@@ -243,7 +254,7 @@ impl App {
             InstanceState::Stopped => ("Stopped".to_string(), p.muted),
         };
         ui.painter().text(
-            Pos2::new(name_x, rect.center().y + 5.0),
+            Pos2::new(name_x, top.center().y + 5.0),
             Align2::LEFT_TOP,
             status,
             font(12.0),
@@ -253,7 +264,7 @@ impl App {
         // "…" opens the options as a real pop-up menu, anchored under the
         // button, drawn above everything and closed by a click outside it.
         let more = Rect::from_min_size(
-            Pos2::new(rect.right() - 14.0 - 36.0, rect.center().y - 16.0),
+            Pos2::new(rect.right() - 14.0 - 36.0, top.center().y - 16.0),
             Vec2::new(36.0, 32.0),
         );
         let more_r = pill(ui, more, ph::DOTS_THREE, Some(p.bg), Some(p.border), p.fg, 18.0);
@@ -276,7 +287,7 @@ impl App {
 
         if running {
             let stop = Rect::from_min_size(
-                Pos2::new(more.left() - 8.0 - 86.0, rect.center().y - 16.0),
+                Pos2::new(more.left() - 8.0 - 86.0, top.center().y - 16.0),
                 Vec2::new(86.0, 32.0),
             );
             if pill(ui, stop, &format!("{}  Stop", ph::STOP), Some(p.bg), Some(p.border), p.fg, 13.0)
@@ -291,7 +302,7 @@ impl App {
                 format!("{}  Bring to front", ph::ARROW_SQUARE_OUT)
             };
             let front = Rect::from_min_size(
-                Pos2::new(stop.left() - 8.0 - 136.0, rect.center().y - 16.0),
+                Pos2::new(stop.left() - 8.0 - 136.0, top.center().y - 16.0),
                 Vec2::new(136.0, 32.0),
             );
             if pill(ui, front, &label, Some(p.accent), None, p.on_accent, 13.0).clicked() {
@@ -299,7 +310,7 @@ impl App {
             }
         } else {
             let launch = Rect::from_min_size(
-                Pos2::new(more.left() - 8.0 - 136.0, rect.center().y - 16.0),
+                Pos2::new(more.left() - 8.0 - 136.0, top.center().y - 16.0),
                 Vec2::new(136.0, 32.0),
             );
             if pill(

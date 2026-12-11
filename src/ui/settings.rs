@@ -22,6 +22,8 @@ struct Intents {
     open_diag: bool,
     contact: bool,
     startup_changed: bool,
+    refresh_usage: bool,
+    test_notify: bool,
 }
 
 impl App {
@@ -171,7 +173,54 @@ impl App {
         }
         hint(ui, p, "Starts the app when your session opens. Profiles marked \"Launch at startup\" then open with it.");
         // No appearance switch here: the window follows the system's light or
-        // dark setting. No usage-statistics switch either: nothing is sent.
+        // dark setting. No statistics switch either: the app reports nothing
+        // about itself to anyone.
+
+        // --- Plan usage ---------------------------------------------------------
+        ui.add_space(12.0);
+        section(ui, p, "Plan usage");
+        if ui
+            .checkbox(
+                &mut s.show_usage,
+                egui::RichText::new("Show each profile's usage and reset times").size(12.5),
+            )
+            .changed()
+        {
+            changed = true;
+            it.refresh_usage = true;
+        }
+        if ui
+            .checkbox(
+                &mut s.usage_notify,
+                egui::RichText::new("Notify me when a limit gets close").size(12.5),
+            )
+            .changed()
+        {
+            changed = true;
+        }
+        if ui
+            .checkbox(
+                &mut s.usage_widget,
+                egui::RichText::new("Keep the usage bars on screen, above other windows").size(12.5),
+            )
+            .changed()
+        {
+            changed = true;
+        }
+        hint(
+            ui,
+            p,
+            "Every 5 minutes, each signed-in profile asks claude.ai for its session, weekly and per-model limits, using that profile's own sign-in. Nothing else is sent, and nothing goes anywhere but claude.ai. Notifications come when claude.ai's own warning marks are passed.",
+        );
+        ui.add_space(4.0);
+        ui.horizontal(|ui| {
+            let (r1, _) = ui.allocate_exact_size(Vec2::new(110.0, 30.0), Sense::hover());
+            it.refresh_usage |=
+                pill(ui, r1, "Refresh now", None, Some(p.border), p.fg, 12.5).clicked();
+            let (r2, _) = ui.allocate_exact_size(Vec2::new(140.0, 30.0), Sense::hover());
+            it.test_notify |=
+                pill(ui, r2, "Test notification", None, Some(p.border), p.fg, 12.5).clicked();
+        });
 
         // --- Profiles file -------------------------------------------------------
         ui.add_space(12.0);
@@ -266,6 +315,18 @@ impl App {
                 text: String::new(),
                 note: "Paste an exported profiles file here, then press Import.".into(),
             };
+        }
+        if it.refresh_usage {
+            self.refresh_usage();
+            if !self.store.settings.show_usage {
+                self.usage.clear();
+            }
+        }
+        if it.test_notify {
+            crate::usage::notify(
+                "ClaudeSwitcher".into(),
+                "Notifications work. You will see one like this when a limit gets close.".into(),
+            );
         }
         if it.redetect {
             self.redetect_claude();
