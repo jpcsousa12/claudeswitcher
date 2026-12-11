@@ -1,7 +1,7 @@
 //! The data the manager keeps: profiles and settings.
 
 use serde::{Deserialize, Serialize};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 /// Folder this app keeps its own files in.
 pub const APP_DIR: &str = "ClaudeDeskManagerFree";
@@ -277,19 +277,47 @@ pub fn store_path() -> PathBuf {
     store_dir().join("profiles.json")
 }
 
+#[cfg(test)]
 pub fn load_store() -> Store {
-    let path = store_path();
-    match std::fs::read_to_string(&path) {
-        Ok(text) => serde_json::from_str(&text).unwrap_or_default(),
-        Err(_) => Store::default(),
+    load_store_reporting().0
+}
+
+/// The profiles file, and where it was put aside when it could not be read.
+/// An unreadable file is never written over: it is renamed to
+/// `profiles.unreadable-<time>.json` and the app starts empty, saying so.
+pub fn load_store_reporting() -> (Store, Option<PathBuf>) {
+    load_from(&store_path())
+}
+
+fn load_from(path: &Path) -> (Store, Option<PathBuf>) {
+    let Ok(text) = std::fs::read_to_string(path) else {
+        return (Store::default(), None);
+    };
+    match serde_json::from_str(&text) {
+        Ok(store) => (store, None),
+        Err(_) if text.trim().is_empty() => (Store::default(), None),
+        Err(_) => {
+            let stamp = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_secs())
+                .unwrap_or(0);
+            let aside = path.with_file_name(format!("profiles.unreadable-{stamp}.json"));
+            let kept = std::fs::rename(path, &aside).is_ok();
+            (Store::default(), kept.then_some(aside))
+        }
     }
 }
 
+/// Written to a side file first and then renamed over the old one, so a
+/// crash or a second copy of the app never leaves half a file behind.
 pub fn save_store(store: &Store) {
     let dir = store_dir();
     let _ = std::fs::create_dir_all(&dir);
     if let Ok(text) = serde_json::to_string_pretty(store) {
-        let _ = std::fs::write(store_path(), text);
+        let tmp = dir.join(format!("profiles.{}.tmp", std::process::id()));
+        if std::fs::write(&tmp, text).is_ok() && std::fs::rename(&tmp, store_path()).is_err() {
+            let _ = std::fs::remove_file(&tmp);
+        }
     }
 }
 
@@ -351,6 +379,24 @@ pub fn new_id() -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn unreadable_file_is_set_aside_not_lost() {
+        let dir = std::env::temp_dir().join(format!("cs-store-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("profiles.json");
+        assert!(load_from(&path).0.profiles.is_empty(), "no file: empty");
+        std::fs::write(&path, "{ \"profiles\": [ broken").unwrap();
+        let (store, aside) = load_from(&path);
+        assert!(store.profiles.is_empty());
+        let aside = aside.expect("kept aside");
+        assert_eq!(std::fs::read_to_string(&aside).unwrap(), "{ \"profiles\": [ broken");
+        assert!(!path.exists());
+        std::fs::write(&path, r#"{"profiles":[],"settings":{}}"#).unwrap();
+        assert_eq!(load_from(&path).1, None);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn names_are_checked() {

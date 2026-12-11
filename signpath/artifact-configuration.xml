@@ -5,7 +5,7 @@
      Paste this into the project's artifact configuration on app.signpath.io. -->
 <artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
   <parameters>
-    <parameter name="version" default-value="1.1.1" />
+    <parameter name="version" default-value="1.1.2" />
   </parameters>
   <zip-file>
     <pe-file path="ClaudeSwitcher-v${version}-windows-x64.exe"

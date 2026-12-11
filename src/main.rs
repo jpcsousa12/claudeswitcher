@@ -119,7 +119,7 @@ pub struct App {
 
 impl App {
     pub fn new(cc: &eframe::CreationContext<'_>, shot: Option<PathBuf>, updated: bool) -> Self {
-        let mut store = model::load_store();
+        let (mut store, unreadable) = model::load_store_reporting();
         if store.profiles.is_empty() {
             // First run: start with one profile to fill in.
             let mut p = Profile::new("Claude Personal", 0, 0);
@@ -186,6 +186,12 @@ impl App {
         };
         app.sync_hotkeys();
         app.persist();
+        if let Some(aside) = unreadable {
+            app.note(format!(
+                "The profiles file could not be read, so it was set aside, not overwritten: {}",
+                aside.display()
+            ));
+        }
 
         // Screenshots show made-up usage, never the person's own.
         if app.shot.is_some() {
@@ -211,6 +217,8 @@ impl App {
             // So notifications carry this app's name and logo.
             std::thread::spawn(usage::register_notifications);
             update::clean_up();
+            // Profiles still open from before a restart or an update.
+            app.find_open(None);
             // "Launch at startup": open the profiles that asked for it.
             let ids: Vec<String> = app
                 .store
@@ -262,6 +270,13 @@ impl App {
         let Some(p) = self.profile(id).cloned() else {
             return;
         };
+        // Already open, though not by this copy of the app (left open across a
+        // restart or an update): take it on and bring it forward, since a
+        // second start would only hand over to it and close.
+        if !self.launcher.is_running(id) && !self.find_open(Some(id)).is_empty() {
+            self.focus(id);
+            return;
+        }
         // The profile's MCP servers go into the file Claude reads at start,
         // so a change made here is live on the next launch.
         if let Err(e) = p.write_mcp_config() {
@@ -298,6 +313,27 @@ impl App {
                 };
             }
         }
+    }
+
+    /// Take on the Claudes already running with a profile's data folder,
+    /// for one profile or all of them. Returns the profiles taken on.
+    pub fn find_open(&mut self, only: Option<&str>) -> Vec<String> {
+        let found = launcher::claudes_with_data_dirs();
+        if found.is_empty() {
+            return Vec::new();
+        }
+        let mut taken = Vec::new();
+        for p in &self.store.profiles {
+            if only.is_some_and(|o| o != p.id) || self.launcher.is_running(&p.id) {
+                continue;
+            }
+            let dir = p.user_data_dir();
+            if let Some((pid, _)) = found.iter().find(|(_, cmd)| launcher::uses_dir(cmd, &dir)) {
+                self.launcher.adopt(&p.id, *pid);
+                taken.push(p.id.clone());
+            }
+        }
+        taken
     }
 
     pub fn redetect_claude(&mut self) {

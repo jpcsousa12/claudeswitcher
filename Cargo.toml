@@ -1,6 +1,6 @@
 [package]
 name = "claudeswitcher"
-version = "1.1.1"
+version = "1.1.2"
 edition = "2021"
 description = "ClaudeSwitcher: run several Claude Desktop profiles side by side, each with its own account and data."
 authors = ["João Sousa <https://github.com/jpcsousa12>"]
@@ -46,6 +46,7 @@ windows-sys = { version = "0.61", features = [
     "Win32_System_Threading",
     "Win32_System_Diagnostics_ToolHelp",
     "Win32_Security_Cryptography",
+    "Wdk_System_Threading",
 ] }
 
 [target.'cfg(windows)'.build-dependencies]

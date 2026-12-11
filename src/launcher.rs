@@ -216,9 +216,47 @@ pub fn install_state(exe: Option<&Path>) -> String {
     }
 }
 
-/// One running instance: the child process plus what we know about it.
+/// A running Claude: one this app started, or one found already running
+/// with a profile's data folder (left open across a restart or an update).
+pub enum Proc {
+    Child(Child),
+    Found(u32),
+}
+
+impl Proc {
+    pub fn id(&self) -> u32 {
+        match self {
+            Proc::Child(c) => c.id(),
+            Proc::Found(pid) => *pid,
+        }
+    }
+
+    /// `Some(code)` once it has ended; the code is unknown for a found one.
+    fn ended(&mut self) -> Option<Option<i32>> {
+        match self {
+            Proc::Child(c) => match c.try_wait() {
+                Ok(Some(status)) => Some(status.code()),
+                Ok(None) => None,
+                Err(_) => Some(None),
+            },
+            Proc::Found(pid) => (!alive(*pid)).then_some(None),
+        }
+    }
+
+    fn kill(&mut self) {
+        match self {
+            Proc::Child(c) => {
+                let _ = c.kill();
+                let _ = c.wait();
+            }
+            Proc::Found(pid) => terminate(*pid),
+        }
+    }
+}
+
+/// One running instance: its process plus what we know about it.
 pub struct Instance {
-    pub child: Child,
+    pub child: Proc,
     pub route: LaunchRoute,
     pub started: std::time::Instant,
     /// Whether its window is on screen. Measured on Windows: Claude's close
@@ -310,19 +348,15 @@ impl Launcher {
     pub fn reap(&mut self) -> Vec<String> {
         let mut gone = Vec::new();
         let mut exits: Vec<(String, i32)> = Vec::new();
-        self.running.retain(|id, inst| match inst.child.try_wait() {
-            Ok(Some(status)) => {
-                if let Some(code) = status.code() {
+        self.running.retain(|id, inst| match inst.child.ended() {
+            Some(code) => {
+                if let Some(code) = code {
                     exits.push((id.clone(), code));
                 }
                 gone.push(id.clone());
                 false
             }
-            Ok(None) => true,
-            Err(_) => {
-                gone.push(id.clone());
-                false
-            }
+            None => true,
         });
         for (id, code) in exits {
             self.last_exit.insert(id, code);
@@ -467,7 +501,7 @@ impl Launcher {
                 self.running.insert(
                     profile_id.to_string(),
                     Instance {
-                        child,
+                        child: Proc::Child(child),
                         route: LaunchRoute::CreateProcess,
                         started: now,
                         window_visible: false,
@@ -490,7 +524,7 @@ impl Launcher {
                         self.running.insert(
                             profile_id.to_string(),
                             Instance {
-                                child,
+                                child: Proc::Child(child),
                                 route: LaunchRoute::Shell,
                                 started: now,
                                 window_visible: false,
@@ -523,13 +557,31 @@ impl Launcher {
             // Note them all before ending anything, then end them directly —
             // no helper program, so no console window flashes up.
             let family = descendants(inst.child.id());
-            let _ = inst.child.kill();
-            let _ = inst.child.wait();
+            inst.child.kill();
             for pid in family {
                 terminate(pid);
             }
             self.last_exit.remove(profile_id);
         }
+    }
+
+    /// Take on a Claude found already running with this profile's data
+    /// folder, so its card says so and Stop and Bring to front work on it.
+    pub fn adopt(&mut self, profile_id: &str, pid: u32) {
+        if self.running.contains_key(profile_id) {
+            return;
+        }
+        let now = std::time::Instant::now();
+        self.running.insert(
+            profile_id.to_string(),
+            Instance {
+                child: Proc::Found(pid),
+                route: LaunchRoute::CreateProcess,
+                started: now,
+                window_visible: main_window(pid).is_some(),
+                shown_at: now - std::time::Duration::from_secs(60),
+            },
+        );
     }
 
     pub fn stop_all(&mut self) {
@@ -649,6 +701,153 @@ pub fn bring_to_front(pid: u32) -> bool {
 #[cfg(not(windows))]
 pub fn bring_to_front(_pid: u32) -> bool {
     false
+}
+
+/// Claude's main processes that run with a `--user-data-dir`, as (pid,
+/// command line). Its helpers carry `--type=` and are left out.
+pub fn claudes_with_data_dirs() -> Vec<(u32, String)> {
+    command_lines()
+        .into_iter()
+        .filter(|(_, cmd)| cmd.contains("--user-data-dir=") && !cmd.contains("--type="))
+        .collect()
+}
+
+/// Whether a command line starts Claude on exactly `dir`.
+pub fn uses_dir(cmd: &str, dir: &Path) -> bool {
+    let fold = |s: &str| {
+        if cfg!(windows) {
+            s.to_lowercase().replace('/', "\\")
+        } else {
+            s.to_string()
+        }
+    };
+    let cmd = fold(cmd);
+    let needle = fold(&format!("--user-data-dir={}", dir.display()));
+    let needle = needle.trim_end_matches(['\\', '/']);
+    cmd.match_indices(needle).any(|(at, _)| {
+        // The folder must end here, not run on into a longer name.
+        let rest = cmd[at + needle.len()..].trim_start_matches(['\\', '/']);
+        rest.is_empty() || rest.starts_with([' ', '"'])
+    })
+}
+
+#[cfg(windows)]
+fn command_lines() -> Vec<(u32, String)> {
+    use windows_sys::Win32::Foundation::{CloseHandle, INVALID_HANDLE_VALUE};
+    use windows_sys::Win32::System::Diagnostics::ToolHelp::{
+        CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W,
+        TH32CS_SNAPPROCESS,
+    };
+    let mut pids = Vec::new();
+    unsafe {
+        let snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+        if snap == INVALID_HANDLE_VALUE {
+            return Vec::new();
+        }
+        let mut entry: PROCESSENTRY32W = std::mem::zeroed();
+        entry.dwSize = std::mem::size_of::<PROCESSENTRY32W>() as u32;
+        if Process32FirstW(snap, &mut entry) != 0 {
+            loop {
+                let len = entry.szExeFile.iter().position(|&c| c == 0).unwrap_or(0);
+                let name = String::from_utf16_lossy(&entry.szExeFile[..len]);
+                if name.eq_ignore_ascii_case("claude.exe") {
+                    pids.push(entry.th32ProcessID);
+                }
+                if Process32NextW(snap, &mut entry) == 0 {
+                    break;
+                }
+            }
+        }
+        CloseHandle(snap);
+    }
+    pids.into_iter()
+        .filter_map(|pid| command_line(pid).map(|c| (pid, c)))
+        .collect()
+}
+
+/// Another process's command line, read the way Task Manager does.
+#[cfg(windows)]
+fn command_line(pid: u32) -> Option<String> {
+    use windows_sys::Wdk::System::Threading::NtQueryInformationProcess;
+    use windows_sys::Win32::Foundation::{CloseHandle, UNICODE_STRING};
+    use windows_sys::Win32::System::Threading::{OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
+    const PROCESS_COMMAND_LINE_INFORMATION: i32 = 60;
+    unsafe {
+        let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+        if h.is_null() {
+            return None;
+        }
+        let mut len = 0u32;
+        NtQueryInformationProcess(h, PROCESS_COMMAND_LINE_INFORMATION, std::ptr::null_mut(), 0, &mut len);
+        if len < std::mem::size_of::<UNICODE_STRING>() as u32 || len > 1 << 20 {
+            CloseHandle(h);
+            return None;
+        }
+        // u64s keep the buffer aligned for the UNICODE_STRING at its start.
+        let mut buf = vec![0u64; (len as usize).div_ceil(8)];
+        let status = NtQueryInformationProcess(
+            h,
+            PROCESS_COMMAND_LINE_INFORMATION,
+            buf.as_mut_ptr().cast(),
+            len,
+            &mut len,
+        );
+        CloseHandle(h);
+        if status < 0 {
+            return None;
+        }
+        let us = &*(buf.as_ptr() as *const UNICODE_STRING);
+        if us.Buffer.is_null() {
+            return None;
+        }
+        let text = std::slice::from_raw_parts(us.Buffer, us.Length as usize / 2);
+        Some(String::from_utf16_lossy(text))
+    }
+}
+
+#[cfg(unix)]
+fn command_lines() -> Vec<(u32, String)> {
+    let Ok(out) = Command::new("ps").args(["-axo", "pid=,command="]).output() else {
+        return Vec::new();
+    };
+    String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .filter_map(|l| {
+            let l = l.trim_start();
+            let (pid, cmd) = l.split_once(' ')?;
+            Some((pid.parse().ok()?, cmd.to_string()))
+        })
+        .filter(|(_, cmd)| cmd.contains("Claude"))
+        .collect()
+}
+
+/// Whether a process is still running.
+#[cfg(windows)]
+fn alive(pid: u32) -> bool {
+    use windows_sys::Win32::Foundation::{CloseHandle, STILL_ACTIVE};
+    use windows_sys::Win32::System::Threading::{
+        GetExitCodeProcess, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
+    };
+    unsafe {
+        let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+        if h.is_null() {
+            return false;
+        }
+        let mut code = 0u32;
+        let ok = GetExitCodeProcess(h, &mut code) != 0;
+        CloseHandle(h);
+        ok && code == STILL_ACTIVE as u32
+    }
+}
+
+#[cfg(unix)]
+fn alive(pid: u32) -> bool {
+    Command::new("kill")
+        .args(["-0", &pid.to_string()])
+        .stderr(std::process::Stdio::null())
+        .status()
+        .map(|s| s.success())
+        .unwrap_or(false)
 }
 
 /// Every process started, directly or not, by `root`.
@@ -805,6 +1004,54 @@ pub fn open_url(url: &str) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn data_dir_is_matched_exactly() {
+        use super::uses_dir;
+        use std::path::Path;
+        if cfg!(windows) {
+            let dir = Path::new(r"C:\Users\a\AppData\Roaming\ClaudeProfile-12ab");
+            let cmd = r#""C:\x\claude.exe" --user-data-dir=C:\Users\a\AppData\Roaming\ClaudeProfile-12ab"#;
+            assert!(uses_dir(cmd, dir));
+            assert!(uses_dir(&cmd.to_uppercase(), dir), "Windows paths ignore case");
+            assert!(uses_dir(&format!("{cmd} --other"), dir));
+            assert!(uses_dir(r#"x "--user-data-dir=C:\Users\a\AppData\Roaming\ClaudeProfile-12ab" y"#, dir));
+            assert!(!uses_dir(&format!("{cmd}cd"), dir), "a longer name is another folder");
+            assert!(!uses_dir(&format!("{cmd}\\sub"), dir));
+            assert!(!uses_dir(r#""C:\x\claude.exe""#, dir));
+        } else {
+            let dir = Path::new("/Users/a/Library/Application Support/ClaudeProfile-12ab");
+            let cmd = "/Applications/Claude.app/Contents/MacOS/Claude --user-data-dir=/Users/a/Library/Application Support/ClaudeProfile-12ab";
+            assert!(uses_dir(cmd, dir));
+            assert!(!uses_dir(&format!("{cmd}cd"), dir));
+        }
+    }
+
+    /// Command lines are read from other processes (this test's own, here),
+    /// and a found process can be watched and stopped like a started one.
+    #[cfg(windows)]
+    #[test]
+    fn found_process_is_read_watched_and_stopped() {
+        let me = super::command_line(std::process::id()).expect("own command line");
+        assert!(me.contains("claudeswitcher") || me.contains("ClaudeSwitcher"), "{me}");
+        let ping = std::path::PathBuf::from(std::env::var("SystemRoot").unwrap())
+            .join("System32")
+            .join("PING.EXE");
+        let mut child = std::process::Command::new(&ping)
+            .args(["-n", "30", "127.0.0.1"])
+            .stdout(std::process::Stdio::null())
+            .spawn()
+            .unwrap();
+        let line = super::command_line(child.id()).expect("ping's command line");
+        assert!(line.contains("-n 30 127.0.0.1"), "{line}");
+        let mut l = super::Launcher::default();
+        l.adopt("t", child.id());
+        assert!(l.is_running("t"));
+        assert!(l.reap().is_empty(), "still running");
+        l.stop("t");
+        let _ = child.wait();
+        assert!(!super::alive(child.id()));
+    }
+
     #[test]
     fn family_walks_down_the_tree() {
         // 1 → 10 → 100, 1 → 11; 2 is a stranger.

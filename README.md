@@ -5,7 +5,7 @@
 <h1 align="center">Welcome to ClaudeSwitcher 👋</h1>
 
 <p align="center">
-  <img alt="Version" src="https://img.shields.io/badge/version-1.1.1-blue.svg?cacheSeconds=2592000" />
+  <img alt="Version" src="https://img.shields.io/badge/version-1.1.2-blue.svg?cacheSeconds=2592000" />
   <img alt="Platform" src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS-0078D6" />
   <img alt="Rust" src="https://img.shields.io/badge/made%20with-Rust-B7410E?logo=rust&logoColor=white" />
   <img alt="egui" src="https://img.shields.io/badge/UI-egui-orange" />
@@ -33,7 +33,7 @@
 
 - 👥 **Unlimited profiles** — each one is a separate Claude Desktop with its own account and data folder.
 - 🪟 **Run them all at once** — no cap on how many are open together.
-- 👀 **Honest status** — *Running*, *Hidden, still running* (Claude only hides when you close its window; Windows) or *Stopped*.
+- 👀 **Honest status** — *Running*, *Hidden, still running* (Claude only hides when you close its window; Windows) or *Stopped*. Profiles left open across a restart or an update are recognised by their data folder.
 - 🔝 **Bring to front / Show window** — raises the window, or brings back one that was closed to the tray or menu bar.
 - ⏹️ **Real stop** — ends Claude and all its helper processes, no console flashing.
 - ⌨️ **Global hotkeys** — one key combination per profile opens it, or raises it, from any app.
