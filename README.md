@@ -5,7 +5,7 @@
 <h1 align="center">Welcome to ClaudeSwitcher 👋</h1>
 
 <p align="center">
-  <img alt="Version" src="https://img.shields.io/badge/version-1.0.1-blue.svg?cacheSeconds=2592000" />
+  <img alt="Version" src="https://img.shields.io/badge/version-1.1.0-blue.svg?cacheSeconds=2592000" />
   <img alt="Platform" src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS-0078D6" />
   <img alt="Rust" src="https://img.shields.io/badge/made%20with-Rust-B7410E?logo=rust&logoColor=white" />
   <img alt="egui" src="https://img.shields.io/badge/UI-egui-orange" />
