@@ -201,9 +201,7 @@ impl App {
                         let full = ui.max_rect();
                         // Dragging anywhere moves the window.
                         let drag = ui.interact(full, ui.scope_id().with("widget-drag"), Sense::DRAG);
-                        if drag.drag_started() {
-                            vctx.send_viewport_cmd(egui::ViewportCommand::StartDrag);
-                        }
+                        move_by_drag(&vctx, &drag, ui.scope_id().with("widget-grab"));
                         // See-through background: the bars stay readable,
                         // what is behind still shows.
                         let painter = ui.painter();
@@ -332,4 +330,40 @@ fn compact_line(
         .unwrap_or("")
         .to_string();
     painter.text(Pos2::new(line.right(), mid), Align2::RIGHT_CENTER, when, font(10.5), p.dim);
+}
+
+/// Windows: the widget moves itself, keeping the spot that was grabbed
+/// under the pointer. Handing the drag to Windows instead breaks when the
+/// widget crosses onto a screen with a different scale: the release of the
+/// button gets lost and the widget can't be dragged again.
+#[cfg(windows)]
+fn move_by_drag(ctx: &egui::Context, drag: &egui::Response, key: egui::Id) {
+    if drag.drag_started() {
+        if let Some(origin) = ctx.input(|i| i.pointer.press_origin()) {
+            ctx.data_mut(|d| d.insert_temp(key, origin));
+        }
+    }
+    if drag.dragged() {
+        let grab: Option<Pos2> = ctx.data(|d| d.get_temp(key));
+        let now = ctx.input(|i| i.pointer.latest_pos());
+        let outer = ctx.input(|i| i.viewport().outer_rect);
+        if let (Some(grab), Some(now), Some(outer)) = (grab, now, outer) {
+            let delta = now - grab;
+            if delta.length() > 0.5 {
+                ctx.send_viewport_cmd(egui::ViewportCommand::OuterPosition(outer.min + delta));
+            }
+        }
+        ctx.request_repaint();
+    }
+    if drag.drag_stopped() {
+        ctx.data_mut(|d| d.remove::<Pos2>(key));
+    }
+}
+
+/// macOS moves borderless windows well by itself.
+#[cfg(not(windows))]
+fn move_by_drag(ctx: &egui::Context, drag: &egui::Response, _key: egui::Id) {
+    if drag.drag_started() {
+        ctx.send_viewport_cmd(egui::ViewportCommand::StartDrag);
+    }
 }
