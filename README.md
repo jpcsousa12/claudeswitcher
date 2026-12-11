@@ -147,7 +147,7 @@ This program will not transfer any information to other networked systems unless
 
 ### Uninstalling
 
-Delete the `.exe` (Windows) or drag `ClaudeSwitcher.app` to the Bin (macOS). If "Start with Windows" / "Open at login" was turned on, turn it off first on the Settings page, or remove the `ClaudeSwitcher` value under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` / the file `~/Library/LaunchAgents/com.jpcsousa12.claudeswitcher.plist`. Profiles and settings live in the folders listed under *Where things live*; the profiles' Claude data folders are yours to keep or delete.
+Delete the `.exe` (Windows) or drag `ClaudeSwitcher.app` to the Bin (macOS). If "Start with Windows" / "Open at login" was turned on, turn it off first on the Settings page, or remove the `ClaudeSwitcher` value under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` / the file `~/Library/LaunchAgents/com.jpcsousa12.claudeswitcher.plist`. On Windows the app also names itself for notifications under `HKCU\Software\Classes\AppUserModelId\jpcsousa12.ClaudeSwitcher`, which can be deleted. Profiles and settings live in the folders listed under *Where things live*; the profiles' Claude data folders are yours to keep or delete.
 
 ## 🤝 Contributing
 

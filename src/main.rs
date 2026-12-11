@@ -191,6 +191,8 @@ impl App {
 
         // Taking a picture must not start anything.
         if app.shot.is_none() {
+            // So notifications carry this app's name and logo.
+            std::thread::spawn(usage::register_notifications);
             // "Launch at startup": open the profiles that asked for it.
             let ids: Vec<String> = app
                 .store

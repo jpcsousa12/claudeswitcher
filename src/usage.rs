@@ -654,12 +654,42 @@ pub fn notify(title: String, body: String) {
     std::thread::spawn(move || show_notification(&title, &body));
 }
 
+/// The identity Windows shows on this app's notifications.
+#[cfg(windows)]
+pub const APP_ID: &str = "jpcsousa12.ClaudeSwitcher";
+
+/// Tell Windows, for this user only, the name and picture that go with
+/// [`APP_ID`]. Without it the notifications are labelled "Windows
+/// PowerShell". Writes `HKCU\Software\Classes\AppUserModelId\<APP_ID>` and
+/// the logo beside the profiles file; both are rewritten at every start.
+#[cfg(windows)]
+pub fn register_notifications() {
+    let icon = crate::model::store_dir().join("notification-icon.png");
+    if let Some(rgba) = crate::theme::logo_rgba(128) {
+        let _ = std::fs::create_dir_all(crate::model::store_dir());
+        let _ = image::save_buffer(&icon, &rgba, 128, 128, image::ExtendedColorType::Rgba8);
+    }
+    let key = format!(r"HKCU\Software\Classes\AppUserModelId\{APP_ID}");
+    let mut values = vec![("DisplayName", crate::APP_TITLE.to_string())];
+    if icon.exists() {
+        values.push(("IconUri", icon.display().to_string()));
+    }
+    for (name, data) in values {
+        let _ = crate::launcher::quiet(&mut std::process::Command::new("reg"))
+            .args(["add", &key, "/v", name, "/t", "REG_SZ", "/d", &data, "/f"])
+            .output();
+    }
+}
+
+#[cfg(not(windows))]
+pub fn register_notifications() {}
+
 #[cfg(windows)]
 fn show_notification(title: &str, body: &str) {
     let _ = notify_rust::Notification::new()
         .summary(title)
         .body(body)
-        .appname(crate::APP_TITLE)
+        .app_id(APP_ID)
         .show();
 }
 
@@ -849,8 +879,10 @@ mod notify_tests {
     #[test]
     #[ignore]
     fn real_notification() {
+        super::register_notifications();
         #[cfg(windows)]
         notify_rust::Notification::new()
+            .app_id(super::APP_ID)
             .summary("ClaudeSwitcher")
             .body("Test: usage notifications work.")
             .show()
