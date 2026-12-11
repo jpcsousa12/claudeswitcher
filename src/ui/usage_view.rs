@@ -131,7 +131,7 @@ impl App {
                     rect.left_top(),
                     Align2::LEFT_TOP,
                     format!(
-                        "{}  Usage shows once this profile is next opened from here.",
+                        "{}  Usage shows once this profile has been closed or reopened.",
                         ph::GAUGE
                     ),
                     font(11.0),

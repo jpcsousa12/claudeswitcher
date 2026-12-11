@@ -101,8 +101,9 @@ pub enum Reading {
 
 // ------------------------------------------------------------ reading
 
-/// A profile's claude.ai sign-in, kept in memory only.
-#[derive(Clone, PartialEq)]
+/// A profile's claude.ai sign-in. Kept in memory; on Windows also kept in
+/// a file only the same Windows account can unlock (see [`save_sign_ins`]).
+#[derive(Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct SignIn {
     pub org: String,
     session: String,
@@ -527,6 +528,80 @@ fn os_key(data_dir: &Path) -> Result<Vec<u8>, String> {
     dpapi_unprotect(blob)
 }
 
+/// Windows: a running Claude keeps its cookie store shut, so a sign-in
+/// read once is kept for the next start, locked with DPAPI to the person's
+/// Windows account, the same protection Claude gives its own cookies.
+#[cfg(windows)]
+fn sign_ins_path() -> PathBuf {
+    crate::model::store_dir().join("usage-sign-ins.bin")
+}
+
+#[cfg(windows)]
+pub fn load_sign_ins() -> HashMap<String, SignIn> {
+    std::fs::read(sign_ins_path())
+        .ok()
+        .and_then(|blob| dpapi_unprotect(&blob).ok())
+        .and_then(|json| serde_json::from_slice(&json).ok())
+        .unwrap_or_default()
+}
+
+#[cfg(windows)]
+pub fn save_sign_ins(map: &HashMap<String, SignIn>) {
+    let path = sign_ins_path();
+    if map.is_empty() {
+        let _ = std::fs::remove_file(path);
+        return;
+    }
+    let Ok(json) = serde_json::to_vec(map) else {
+        return;
+    };
+    if let Ok(blob) = dpapi_protect(&json) {
+        let _ = std::fs::create_dir_all(crate::model::store_dir());
+        let _ = std::fs::write(path, blob);
+    }
+}
+
+/// macOS reads the cookie store at any time, so nothing is kept on disk.
+#[cfg(not(windows))]
+pub fn load_sign_ins() -> HashMap<String, SignIn> {
+    HashMap::new()
+}
+
+#[cfg(not(windows))]
+pub fn save_sign_ins(_map: &HashMap<String, SignIn>) {}
+
+#[cfg(windows)]
+fn dpapi_protect(data: &[u8]) -> Result<Vec<u8>, String> {
+    use windows_sys::Win32::Foundation::LocalFree;
+    use windows_sys::Win32::Security::Cryptography::{CryptProtectData, CRYPT_INTEGER_BLOB};
+    let input = CRYPT_INTEGER_BLOB {
+        cbData: data.len() as u32,
+        pbData: data.as_ptr() as *mut u8,
+    };
+    let mut output = CRYPT_INTEGER_BLOB {
+        cbData: 0,
+        pbData: std::ptr::null_mut(),
+    };
+    // SAFETY: as in `dpapi_unprotect`.
+    unsafe {
+        let ok = CryptProtectData(
+            &input,
+            std::ptr::null(),
+            std::ptr::null(),
+            std::ptr::null(),
+            std::ptr::null(),
+            0,
+            &mut output,
+        );
+        if ok == 0 || output.pbData.is_null() {
+            return Err("Windows would not lock the data".into());
+        }
+        let blob = std::slice::from_raw_parts(output.pbData, output.cbData as usize).to_vec();
+        LocalFree(output.pbData as _);
+        Ok(blob)
+    }
+}
+
 #[cfg(windows)]
 fn dpapi_unprotect(blob: &[u8]) -> Result<Vec<u8>, String> {
     use windows_sys::Win32::Foundation::LocalFree;
@@ -889,5 +964,16 @@ mod notify_tests {
             .expect("Windows refused the notification");
         #[cfg(not(windows))]
         super::show_notification("ClaudeSwitcher", "Test: usage notifications work.");
+    }
+}
+
+#[cfg(all(test, windows))]
+mod dpapi_tests {
+    #[test]
+    fn dpapi_round_trip() {
+        let data = br#"{"a":{"org":"x","session":"y"}}"#;
+        let blob = super::dpapi_protect(data).unwrap();
+        assert_ne!(&blob[..], &data[..]);
+        assert_eq!(super::dpapi_unprotect(&blob).unwrap(), data);
     }
 }

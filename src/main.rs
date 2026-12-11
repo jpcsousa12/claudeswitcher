@@ -136,6 +136,7 @@ impl App {
         }
         let orphans = model::orphan_data_dirs(&store.profiles);
 
+        let taking_shot = shot.is_some();
         let mut app = Self {
             store,
             launcher,
@@ -160,7 +161,11 @@ impl App {
             orphans,
             backup_rx: None,
             usage: HashMap::new(),
-            sign_ins: HashMap::new(),
+            sign_ins: if taking_shot {
+                HashMap::new()
+            } else {
+                usage::load_sign_ins()
+            },
             usage_rx: None,
             usage_next: Instant::now(),
             usage_alerted: HashMap::new(),
@@ -247,9 +252,24 @@ impl App {
         // Once Claude runs, Windows keeps its cookie store shut to other
         // programs, so the sign-in for the usage bars is read now.
         if self.store.settings.show_usage && !self.launcher.is_running(id) {
-            if let usage::Found::SignIn(s) = usage::sign_in(&p.user_data_dir()) {
-                self.sign_ins.insert(id.to_string(), s);
+            // Right after Stop, Claude's last processes may still be letting
+            // go of the file: try again for up to two seconds.
+            let dir = p.user_data_dir();
+            let mut found = usage::sign_in(&dir);
+            for _ in 0..10 {
+                if !matches!(found, usage::Found::Locked) {
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(200));
+                found = usage::sign_in(&dir);
             }
+            if let usage::Found::SignIn(s) = found {
+                if self.sign_ins.get(id) != Some(&s) {
+                    self.sign_ins.insert(id.to_string(), s);
+                    usage::save_sign_ins(&self.sign_ins);
+                }
+            }
+            self.refresh_usage();
         }
         match self.launcher.launch(id, &p.user_data_dir()) {
             Ok(_) => self.note(format!("\"{}\" is starting.", p.name)),
@@ -277,6 +297,8 @@ impl App {
         let name = self.profile(id).map(|p| p.name.clone()).unwrap_or_default();
         self.launcher.stop(id);
         self.note(format!("\"{name}\" stopped."));
+        // Its cookie store opens up again in a moment: read the sign-in then.
+        self.usage_next = Instant::now() + std::time::Duration::from_secs(3);
     }
 
     pub fn relaunch(&mut self, id: &str) {
@@ -349,6 +371,10 @@ impl App {
     pub fn delete_profile(&mut self, id: &str) {
         self.launcher.stop(id);
         self.store.profiles.retain(|p| p.id != id);
+        if self.sign_ins.remove(id).is_some() {
+            usage::save_sign_ins(&self.sign_ins);
+        }
+        self.usage.remove(id);
         self.persist();
         self.sync_hotkeys();
         self.orphans = model::orphan_data_dirs(&self.store.profiles);
@@ -406,11 +432,15 @@ impl App {
             match rx.try_recv() {
                 Ok(answers) => {
                     self.usage_rx = None;
+                    let before = self.sign_ins.clone();
                     for (id, sign, reading) in answers {
                         match sign {
                             Some(s) => {
                                 self.sign_ins.insert(id.clone(), s);
                             }
+                            // "Locked" says nothing new about the sign-in, and
+                            // one may have been read at launch meanwhile.
+                            None if reading == usage::Reading::Locked => {}
                             None => {
                                 self.sign_ins.remove(&id);
                             }
@@ -419,6 +449,9 @@ impl App {
                             self.alert_usage(&id, u);
                         }
                         self.usage.insert(id, reading);
+                    }
+                    if self.sign_ins != before {
+                        usage::save_sign_ins(&self.sign_ins);
                     }
                 }
                 Err(std::sync::mpsc::TryRecvError::Empty) => return,
@@ -585,7 +618,7 @@ impl App {
                     .join(", "),
                 Some(usage::Reading::SignedOut) => "not signed in".into(),
                 Some(usage::Reading::Locked) => {
-                    "waiting: Claude was already open when this app started".into()
+                    "waiting: the sign-in is read once this profile has been closed".into()
                 }
                 Some(usage::Reading::Failed(e)) => format!("failed: {e}"),
                 None => "not asked yet".into(),
