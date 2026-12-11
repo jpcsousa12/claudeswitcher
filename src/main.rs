@@ -11,6 +11,7 @@ mod model;
 mod startup;
 mod theme;
 mod ui;
+mod update;
 mod usage;
 
 use std::collections::HashMap;
@@ -111,10 +112,13 @@ pub struct App {
     pub usage_next: Instant,
     /// The highest warning already sent for each profile and limit.
     pub usage_alerted: HashMap<(String, String), u8>,
+    /// Where "Check for updates" stands, and the job working on it.
+    pub update: update::Status,
+    pub update_rx: Option<Receiver<update::Message>>,
 }
 
 impl App {
-    pub fn new(cc: &eframe::CreationContext<'_>, shot: Option<PathBuf>) -> Self {
+    pub fn new(cc: &eframe::CreationContext<'_>, shot: Option<PathBuf>, updated: bool) -> Self {
         let mut store = model::load_store();
         if store.profiles.is_empty() {
             // First run: start with one profile to fill in.
@@ -169,6 +173,8 @@ impl App {
             usage_rx: None,
             usage_next: Instant::now(),
             usage_alerted: HashMap::new(),
+            update: update::Status::Idle,
+            update_rx: None,
             mode,
             logo: theme::logo_rgba(96).map(|rgba| {
                 cc.egui_ctx.load_texture(
@@ -194,10 +200,17 @@ impl App {
             }
         }
 
+        // `DESK_SHOT_OPEN=updates`: Settings, with a made-up newer release.
+        if app.shot_wants("updates") {
+            app.tab = Tab::Settings;
+            app.update = update::Status::Available(update::demo("9.9.9"));
+        }
+
         // Taking a picture must not start anything.
         if app.shot.is_none() {
             // So notifications carry this app's name and logo.
             std::thread::spawn(usage::register_notifications);
+            update::clean_up();
             // "Launch at startup": open the profiles that asked for it.
             let ids: Vec<String> = app
                 .store
@@ -206,8 +219,13 @@ impl App {
                 .filter(|p| p.auto_launch)
                 .map(|p| p.id.clone())
                 .collect();
-            for id in ids {
-                app.launch(&id);
+            // After an update the profiles opened before it are still running.
+            if updated {
+                app.note(format!("Updated to version {APP_VERSION}."));
+            } else {
+                for id in ids {
+                    app.launch(&id);
+                }
             }
         }
         app
@@ -474,6 +492,37 @@ impl App {
         self.usage_rx = Some(usage::spawn(jobs));
     }
 
+    /// "Check for updates" and "Update now", run on their own threads.
+    pub fn check_update(&mut self) {
+        self.update = update::Status::Checking;
+        self.update_rx = Some(update::check());
+    }
+
+    pub fn install_update(&mut self, r: update::Release) {
+        self.update = update::Status::Installing(format!("Downloading {}…", r.version));
+        self.update_rx = Some(update::install(r));
+    }
+
+    fn tick_update(&mut self, ctx: &egui::Context) {
+        let Some(rx) = self.update_rx.as_ref() else {
+            return;
+        };
+        loop {
+            match rx.try_recv() {
+                Ok(status) => self.update = status,
+                Err(std::sync::mpsc::TryRecvError::Empty) => break,
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                    self.update_rx = None;
+                    break;
+                }
+            }
+        }
+        if self.update == update::Status::Restarting {
+            // The new copy waits for this one to close before it opens.
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+        }
+    }
+
     /// Ask for the usage again on the next tick.
     pub fn refresh_usage(&mut self) {
         self.usage_next = Instant::now();
@@ -712,6 +761,7 @@ impl eframe::App for App {
             self.tick_backup();
             self.tick_usage();
         }
+        self.tick_update(ctx);
 
         self.draw(ui);
 
@@ -770,12 +820,20 @@ fn save_png(path: &std::path::Path, img: &egui::ColorImage) {
 fn main() -> eframe::Result<()> {
     let args: Vec<String> = std::env::args().collect();
     let mut shot: Option<PathBuf> = None;
+    let mut updated = false;
     let mut i = 1;
     while i < args.len() {
         match args[i].as_str() {
             "--screenshot" => {
                 if let Some(p) = args.get(i + 1) {
                     shot = Some(PathBuf::from(p));
+                    i += 1;
+                }
+            }
+            update::UPDATED_FLAG => {
+                if let Some(pid) = args.get(i + 1).and_then(|p| p.parse().ok()) {
+                    update::wait_for(pid);
+                    updated = true;
                     i += 1;
                 }
             }
@@ -828,6 +886,6 @@ fn main() -> eframe::Result<()> {
     eframe::run_native(
         APP_TITLE,
         options,
-        Box::new(move |cc| Ok(Box::new(App::new(cc, shot)))),
+        Box::new(move |cc| Ok(Box::new(App::new(cc, shot, updated)))),
     )
 }

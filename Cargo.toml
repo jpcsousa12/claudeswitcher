@@ -1,6 +1,6 @@
 [package]
 name = "claudeswitcher"
-version = "1.1.0"
+version = "1.1.1"
 edition = "2021"
 description = "ClaudeSwitcher: run several Claude Desktop profiles side by side, each with its own account and data."
 authors = ["João Sousa <https://github.com/jpcsousa12>"]
@@ -30,6 +30,8 @@ rusqlite = "0.44.0"
 # Asks claude.ai for each profile's plan usage.
 ureq = "3.6.0"
 chrono = { version = "0.4.46", default-features = false, features = ["clock", "std"] }
+# Checks a downloaded update against the release's checksums.
+sha2 = "0.11"
 
 [target.'cfg(windows)'.dependencies]
 rusqlite = { version = "0.44.0", features = ["bundled"] }

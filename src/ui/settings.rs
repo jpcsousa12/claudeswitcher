@@ -7,6 +7,7 @@ use super::widgets::{font, hint, pill, section};
 use super::CARD_R;
 use crate::theme::Palette;
 use crate::{launcher, model, startup, App, Dialog, APP_VERSION, REPO_URL};
+use crate::update::Status;
 
 /// What a button on this page asked for. Collected while drawing, carried out
 /// afterwards, so the settings being edited stay borrowed only once.
@@ -24,6 +25,9 @@ struct Intents {
     startup_changed: bool,
     refresh_usage: bool,
     test_notify: bool,
+    check_update: bool,
+    install_update: Option<crate::update::Release>,
+    open_release: Option<String>,
 }
 
 impl App {
@@ -176,6 +180,54 @@ impl App {
         // dark setting. No statistics switch either: the app reports nothing
         // about itself to anyone.
 
+        // --- Updates -------------------------------------------------------------
+        ui.add_space(12.0);
+        section(ui, p, "Updates");
+        let (line, col) = match &self.update {
+            Status::Idle => (format!("This is version {APP_VERSION}."), p.dim),
+            Status::Checking => ("Asking GitHub for the latest version…".into(), p.dim),
+            Status::UpToDate => (format!("Version {APP_VERSION} is the latest."), p.dim),
+            Status::Available(r) => (
+                format!("Version {} is out. You have {APP_VERSION}.", r.version),
+                p.accent,
+            ),
+            Status::Installing(what) => (what.clone(), p.accent),
+            Status::Restarting => ("Restarting on the new version…".into(), p.accent),
+            Status::Failed(e) => (format!("Could not update: {e}."), p.fg),
+        };
+        ui.label(egui::RichText::new(line).size(12.5).color(col));
+        ui.add_space(4.0);
+        let busy = matches!(
+            self.update,
+            Status::Checking | Status::Installing(_) | Status::Restarting
+        );
+        ui.horizontal(|ui| match &self.update {
+            Status::Available(r) => {
+                let label = format!("Update to {}", r.version);
+                let (r1, _) = ui.allocate_exact_size(Vec2::new(130.0, 30.0), Sense::hover());
+                if pill(ui, r1, &label, Some(p.accent), None, p.on_accent, 12.5).clicked() {
+                    it.install_update = Some(r.clone());
+                }
+                let (r2, _) = ui.allocate_exact_size(Vec2::new(120.0, 30.0), Sense::hover());
+                if pill(ui, r2, "What's new", None, Some(p.border), p.fg, 12.5).clicked() {
+                    it.open_release = Some(r.page.clone());
+                }
+            }
+            _ => {
+                let (r1, _) = ui.allocate_exact_size(Vec2::new(150.0, 30.0), Sense::hover());
+                let text_col = if busy { p.dim } else { p.fg };
+                it.check_update |=
+                    pill(ui, r1, "Check for updates", None, Some(p.border), text_col, 12.5)
+                        .clicked()
+                        && !busy;
+            }
+        });
+        hint(
+            ui,
+            p,
+            "Asks GitHub for the latest release only when you press the button. The download is checked against the release's checksums, then the app restarts on it. Open profiles stay open.",
+        );
+
         // --- Plan usage ---------------------------------------------------------
         ui.add_space(12.0);
         section(ui, p, "Plan usage");
@@ -327,6 +379,15 @@ impl App {
                 "ClaudeSwitcher".into(),
                 "Notifications work. You will see one like this when a limit gets close.".into(),
             );
+        }
+        if it.check_update {
+            self.check_update();
+        }
+        if let Some(r) = it.install_update {
+            self.install_update(r);
+        }
+        if let Some(url) = it.open_release {
+            launcher::open_url(&url);
         }
         if it.redetect {
             self.redetect_claude();

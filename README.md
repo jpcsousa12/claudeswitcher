@@ -5,7 +5,7 @@
 <h1 align="center">Welcome to ClaudeSwitcher 👋</h1>
 
 <p align="center">
-  <img alt="Version" src="https://img.shields.io/badge/version-1.1.0-blue.svg?cacheSeconds=2592000" />
+  <img alt="Version" src="https://img.shields.io/badge/version-1.1.1-blue.svg?cacheSeconds=2592000" />
   <img alt="Platform" src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS-0078D6" />
   <img alt="Rust" src="https://img.shields.io/badge/made%20with-Rust-B7410E?logo=rust&logoColor=white" />
   <img alt="egui" src="https://img.shields.io/badge/UI-egui-orange" />
@@ -44,6 +44,7 @@
 - 🎨 **Colours and marks** — pick a colour and an icon per profile.
 - 💾 **Automatic backup** — copies each profile's Claude Code conversations, Cowork sessions and settings every 24 hours, without ever copying sign-in secrets. "Back up now" at any time.
 - 🚦 **Launch at startup / Restart on crash** per profile, and **Start with Windows / Open at login** for the app itself.
+- ⬆️ **Update in one click** — *Settings › Updates* checks GitHub for a newer release, downloads it, checks it against the release's checksums and restarts on it. Open profiles stay open.
 - 📤 **Export / import** profiles as text, and **diagnostics** you can copy into a bug report.
 - 🔎 **Finds Claude by itself** — the Microsoft Store build or a classic install on Windows, `Claude.app` on macOS — and tells you plainly when an install is broken.
 
@@ -103,6 +104,10 @@ Every 5 minutes each signed-in profile asks claude.ai for the same numbers its *
 
 The request uses the profile's own claude.ai sign-in, read from its cookie store and decrypted for the current user only (Windows DPAPI, or the macOS Keychain, which asks once). On Windows a running Claude keeps its cookie store closed to other programs, so the sign-in is read while the profile is closed: when you open it from ClaudeSwitcher, after Stop, or whenever it is found closed. It is then kept in `usage-sign-ins.bin` beside the profiles file, encrypted with DPAPI so only your Windows account can read it, the same protection Claude gives its own cookies. On macOS it is read when needed and kept in memory only. claude.ai does not document this request; if it changes, the bars simply disappear and everything else keeps working.
 
+### Updates
+
+**Settings › Updates › Check for updates** asks GitHub for the latest release. When there is a newer one, **Update to …** downloads the file for your system, refuses it unless its SHA-256 matches the release's `SHA256SUMS.txt`, puts it in place of the running copy (the `.exe` on Windows, `ClaudeSwitcher.app` on macOS) and starts it. The old copy is set aside and deleted the next time the app starts. The app must be in a folder your account can write to; if it is not, download the new version by hand.
+
 ### Claude Code with a profile
 
 **… → Open terminal here** opens a terminal in the profile's data folder with `CLAUDE_CONFIG_DIR` set to it, so `claude` uses that account.
@@ -113,7 +118,7 @@ The request uses the profile's own claude.ai sign-in, read from its cookie store
 ClaudeSwitcher --screenshot window.png
 ```
 
-Opens the window in the background, draws it, saves a PNG and exits. `DESK_SHOT_OPEN=menu` opens the first profile's menu in the picture, `DESK_SHOT_OPEN=light` previews the light appearance, and `DESK_SHOT_OPEN=widget` pictures the usage widget. Pictures always show made-up usage, never your own.
+Opens the window in the background, draws it, saves a PNG and exits. `DESK_SHOT_OPEN=menu` opens the first profile's menu in the picture, `DESK_SHOT_OPEN=light` previews the light appearance, `DESK_SHOT_OPEN=widget` pictures the usage widget, and `DESK_SHOT_OPEN=updates` shows Settings › Updates with a made-up newer release. Pictures always show made-up usage, never your own.
 
 ## 🧩 How it works
 
@@ -129,6 +134,7 @@ cargo clippy --all-targets -- -D warnings               # lints
 cargo test --release real_launch -- --ignored --nocapture   # starts and stops the real Claude Desktop
 cargo test real_startup -- --ignored                    # registers and unregisters start-at-login
 cargo test real_usage -- --ignored --nocapture          # asks claude.ai for each profile's usage
+cargo test real_download -- --ignored --nocapture       # downloads the latest release and checks its checksum
 ```
 
 CI runs the first two on Windows and macOS for every push; a tag `v*` builds the release files.
@@ -143,7 +149,7 @@ Free code signing provided by [SignPath.io](https://about.signpath.io), certific
 
 ### Privacy policy
 
-This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it. The only connection ClaudeSwitcher makes itself is to claude.ai, every 5 minutes while plan usage is on, to read each profile's usage with that profile's own sign-in. Nothing about you, your computer or your use of the app is sent anywhere, and the setting can be switched off. It starts Claude Desktop, a separate program by Anthropic that connects to Anthropic's services under [Anthropic's own privacy policy](https://www.anthropic.com/privacy). The only link the app opens on request is its GitHub issues page.
+This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it. ClaudeSwitcher makes two kinds of connection itself: to claude.ai, every 5 minutes while plan usage is on, to read each profile's usage with that profile's own sign-in; and to GitHub, only when you press *Check for updates* or *Update*, to read the latest release and download it. Nothing about you, your computer or your use of the app is sent anywhere, and the setting can be switched off. It starts Claude Desktop, a separate program by Anthropic that connects to Anthropic's services under [Anthropic's own privacy policy](https://www.anthropic.com/privacy). The only link the app opens on request is its GitHub issues page.
 
 ### Uninstalling
 

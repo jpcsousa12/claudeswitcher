@@ -46,8 +46,12 @@ impl App {
                 bottom: 12,
             }))
             .show(ui, |ui| {
-                egui::ScrollArea::vertical()
-                    .auto_shrink([false, false])
+                let shot_offset = self.shot_wants("updates").then_some(560.0);
+                let mut area = egui::ScrollArea::vertical().auto_shrink([false, false]);
+                if let Some(y) = shot_offset {
+                    area = area.vertical_scroll_offset(y);
+                }
+                area
                     .show(ui, |ui| match self.tab {
                         Tab::Profiles => self.profiles_page(ui, &p),
                         Tab::NewProfile => self.new_profile_page(ui, &p),
